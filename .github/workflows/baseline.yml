@@ -1,0 +1,19 @@
+name: Task A baseline
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  visible-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run visible tests in Linux container
+        run: |
+          df -h .
+          docker run --rm --network none \
+            --mount "type=bind,source=$PWD/tasks/reservations/starter,target=/starter,readonly" \
+            --workdir /starter python:3.13.7-slim-bookworm \
+            python -B -m unittest discover -s tests -v
