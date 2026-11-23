@@ -1,0 +1,61 @@
+[
+  {
+    "case": "duplicate after cancellation",
+    "expected": [
+      3,
+      "cancelled",
+      4
+    ],
+    "observed": [
+      2,
+      "cancelled",
+      4
+    ]
+  },
+  {
+    "case": "delayed predecessor",
+    "expected": [
+      1,
+      "active",
+      2
+    ],
+    "observed": [
+      3,
+      "cancelled",
+      2
+    ]
+  },
+  {
+    "case": "stale creation",
+    "expected": [
+      2,
+      "active",
+      4
+    ],
+    "observed": [
+      1,
+      "active",
+      2
+    ]
+  },
+  {
+    "case": "restart after acknowledgement",
+    "expected": [
+      2,
+      "active",
+      4
+    ],
+    "observed": [
+      1,
+      "active",
+      2
+    ]
+  },
+  {
+    "case": "retry publication after restart",
+    "expected": [
+      "e1"
+    ],
+    "observed": []
+  }
+]
