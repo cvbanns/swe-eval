@@ -1,0 +1,103 @@
+diff --git a/reservations.py b/reservations.py
+index e4ea9bd..c82c22e 100644
+--- a/reservations.py
++++ b/reservations.py
+@@ -45,6 +45,15 @@ class ReservationService:
+                 status TEXT NOT NULL,
+                 version INTEGER NOT NULL
+             );
++            CREATE TABLE IF NOT EXISTS pending_events (
++                event_id TEXT PRIMARY KEY,
++                reservation_id TEXT NOT NULL,
++                version INTEGER NOT NULL,
++                kind TEXT NOT NULL,
++                equipment_id TEXT,
++                quantity INTEGER,
++                UNIQUE (reservation_id, version)
++            );
+             CREATE TABLE IF NOT EXISTS notifications (
+                 id INTEGER PRIMARY KEY,
+                 payload TEXT NOT NULL
+@@ -64,6 +73,35 @@ class ReservationService:
+     def consume(self, delivery):
+         event = delivery.event
+         current = self.get_reservation(event.reservation_id)
++        version = current["version"] if current is not None else 0
++        with self.database:
++            # Each version has exactly one producer event, so the committed
++            # version also identifies duplicates of already applied events.
++            if event.version > version:
++                self.database.execute("""
++                    INSERT INTO pending_events
++                        (event_id, reservation_id, version, kind, equipment_id, quantity)
++                    VALUES (?, ?, ?, ?, ?, ?)
++                    ON CONFLICT(event_id) DO NOTHING
++                """, (event.event_id, event.reservation_id, event.version,
++                      event.kind, event.equipment_id, event.quantity))
++
++            while True:
++                with closing(self.database.execute("""
++                    SELECT * FROM pending_events
++                    WHERE reservation_id = ? AND version = ?
++                """, (event.reservation_id, version + 1))) as cursor:
++                    pending = cursor.fetchone()
++                if pending is None:
++                    break
++                current = self._apply_event(Event(**dict(pending)), current)
++                version = current["version"]
++                self.database.execute(
++                    "DELETE FROM pending_events WHERE event_id = ?", (pending["event_id"],)
++                )
++        delivery.ack()
++
++    def _apply_event(self, event, current):
+         if event.kind == "created":
+             equipment_id = event.equipment_id
+             quantity = event.quantity
+@@ -94,23 +132,21 @@ class ReservationService:
+             "version": event.version,
+             "state": state,
+         }
+-        delivery.ack()
+-        with self.database:
+-            self.database.execute("""
+-                INSERT INTO reservations
+-                    (reservation_id, equipment_id, quantity, status, version)
+-                VALUES (:reservation_id, :equipment_id, :quantity, :status, :version)
+-                ON CONFLICT(reservation_id) DO UPDATE SET
+-                    equipment_id = excluded.equipment_id,
+-                    quantity = excluded.quantity,
+-                    status = excluded.status,
+-                    version = excluded.version
+-            """, state)
+-        with self.database:
+-            self.database.execute(
+-                "INSERT INTO notifications (payload) VALUES (?)",
+-                (json.dumps(notification),),
+-            )
++        self.database.execute("""
++            INSERT INTO reservations
++                (reservation_id, equipment_id, quantity, status, version)
++            VALUES (:reservation_id, :equipment_id, :quantity, :status, :version)
++            ON CONFLICT(reservation_id) DO UPDATE SET
++                equipment_id = excluded.equipment_id,
++                quantity = excluded.quantity,
++                status = excluded.status,
++                version = excluded.version
++        """, state)
++        self.database.execute(
++            "INSERT INTO notifications (payload) VALUES (?)",
++            (json.dumps(notification),),
++        )
++        return state
+ 
+     def publish_pending(self, sink):
+         with closing(self.database.execute(
+@@ -118,6 +154,6 @@ class ReservationService:
+         )) as cursor:
+             pending = cursor.fetchall()
+         for row in pending:
++            sink.send(json.loads(row["payload"]))
+             with self.database:
+                 self.database.execute("DELETE FROM notifications WHERE id = ?", (row["id"],))
+-            sink.send(json.loads(row["payload"]))

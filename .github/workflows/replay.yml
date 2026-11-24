@@ -1,0 +1,21 @@
+name: Isolated Task A replay
+on:
+  push:
+    branches: [task-a/validation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Re-score the saved smoke patch twice
+        run: |
+          python3 runner/rescore.py tasks/reservations/evidence/smoke-submission.patch > /tmp/first.json
+          python3 runner/rescore.py tasks/reservations/evidence/smoke-submission.patch > /tmp/second.json
+          diff -u /tmp/first.json /tmp/second.json
+          cat /tmp/first.json

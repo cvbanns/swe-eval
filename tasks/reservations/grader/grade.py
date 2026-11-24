@@ -1,5 +1,7 @@
 """Run scenario set v1. Each operation reopens the same per-case database."""
 import argparse
+from contextlib import nullcontext
+from isolate import isolated_worker
 import json
 import random
 import subprocess
@@ -60,12 +62,12 @@ def scenarios():
         yield f"mixed-seed-{seed}", deliveries(bag)
 
 
-def run_case(candidate, db, actions):
+def run_case(candidate, db, actions, worker=None):
     delivered, observed = [], {}
     def call(op, arg=None):
-        result = subprocess.run(
-            [sys.executable, "-B", str(HERE / "worker.py"), str(candidate), str(db),
-             json.dumps([op, arg])], capture_output=True, text=True, timeout=10)
+        command = worker or [sys.executable, "-B", str(HERE / "worker.py"), str(candidate), str(db)]
+        result = subprocess.run(command + [json.dumps([op, arg])], capture_output=True,
+                                text=True, timeout=10)
         wanted = {"crash_ack": 73, "crash_send": 74}.get(op, 0)
         if result.returncode != wanted:
             raise ValueError(f"{op}: expected exit {wanted}, got {result.returncode}: {result.stderr[-500:]}")
@@ -95,18 +97,22 @@ def run_case(candidate, db, actions):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("candidate", type=Path)
-    candidate = parser.parse_args().candidate.resolve()
+    parser.add_argument("--docker-image", help="run each scenario in a fresh Linux container")
+    args = parser.parse_args()
+    candidate = args.candidate.resolve()
     if not (candidate / "reservations.py").is_file():
         parser.error("candidate directory must contain reservations.py")
     results = {}
     with tempfile.TemporaryDirectory() as temp:
         for name, actions in scenarios():
-            try:
-                run_case(candidate, Path(temp) / name, actions)
-            except (ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
-                results[name] = {"pass": False, "detail": str(exc)}
-            else:
-                results[name] = {"pass": True}
+            context = isolated_worker(candidate, args.docker_image) if args.docker_image else nullcontext()
+            with context as worker:
+                try:
+                    run_case(candidate, Path(temp) / name, actions, worker)
+                except (ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+                    results[name] = {"pass": False, "detail": str(exc)}
+                else:
+                    results[name] = {"pass": True}
     groups = {
         "compatibility": ["ordinary"],
         "duplicates": ["stale-replay"],
