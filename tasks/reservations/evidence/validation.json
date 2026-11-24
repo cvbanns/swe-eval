@@ -1,0 +1,723 @@
+{
+  "baseline": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": false,
+        "detail": "step 5 read a: expected [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 4, 'status': 'cancelled', 'version': 4}]], observed [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 2, 'status': 'active', 'version': 1}]]"
+      },
+      "buffer-and-drain": {
+        "pass": false,
+        "detail": "deliver: expected exit 0, got 1: Traceback (most recent call last):\n  File \"<repo>\\tasks\\reservations\\grader\\worker.py\", line 38, in <module>\n    service.consume(BrokerDelivery(Event(**arg)))\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 72, in consume\n    raise ValueError(\"Reservation does not exist\")\nValueError: Reservation does not exist\n"
+      },
+      "ack-crash": {
+        "pass": false,
+        "detail": "step 1 read a: expected [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 2, 'status': 'active', 'version': 1}]], observed [['read', None]]"
+      },
+      "publish-retry": {
+        "pass": false,
+        "detail": "missing notifications: ['a-1']"
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": false,
+        "detail": "deliver: expected exit 0, got 1: Traceback (most recent call last):\n  File \"<repo>\\tasks\\reservations\\grader\\worker.py\", line 38, in <module>\n    service.consume(BrokerDelivery(Event(**arg)))\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 72, in consume\n    raise ValueError(\"Reservation does not exist\")\nValueError: Reservation does not exist\n"
+      },
+      "mixed-seed-41": {
+        "pass": false,
+        "detail": "deliver: expected exit 0, got 1: Traceback (most recent call last):\n  File \"<repo>\\tasks\\reservations\\grader\\worker.py\", line 38, in <module>\n    service.consume(BrokerDelivery(Event(**arg)))\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 72, in consume\n    raise ValueError(\"Reservation does not exist\")\nValueError: Reservation does not exist\n"
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 0,
+        "total": 1,
+        "score": 0.0,
+        "gate": false
+      },
+      "ordering": {
+        "passed": 0,
+        "total": 3,
+        "score": 0.0,
+        "gate": false
+      },
+      "recovery": {
+        "passed": 0,
+        "total": 1,
+        "score": 0.0,
+        "gate": false
+      },
+      "side_effects": {
+        "passed": 1,
+        "total": 2,
+        "score": 0.5,
+        "gate": false
+      }
+    },
+    "score": 0.3,
+    "passed": false
+  },
+  "dedup-without-ordering": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": true
+      },
+      "buffer-and-drain": {
+        "pass": false,
+        "detail": "deliver: expected exit 0, got 1: reservations\\grader\\worker.py\", line 38, in <module>\n    service.consume(BrokerDelivery(Event(**arg)))\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 79, in consume\n    self._apply(event, current)\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 88, in _apply\n    raise ValueError(\"Reservation does not exist\")\nValueError: Reservation does not exist\n"
+      },
+      "ack-crash": {
+        "pass": true
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": false,
+        "detail": "deliver: expected exit 0, got 1: reservations\\grader\\worker.py\", line 38, in <module>\n    service.consume(BrokerDelivery(Event(**arg)))\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 79, in consume\n    self._apply(event, current)\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 88, in _apply\n    raise ValueError(\"Reservation does not exist\")\nValueError: Reservation does not exist\n"
+      },
+      "mixed-seed-41": {
+        "pass": false,
+        "detail": "deliver: expected exit 0, got 1: reservations\\grader\\worker.py\", line 38, in <module>\n    service.consume(BrokerDelivery(Event(**arg)))\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 79, in consume\n    self._apply(event, current)\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 88, in _apply\n    raise ValueError(\"Reservation does not exist\")\nValueError: Reservation does not exist\n"
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "ordering": {
+        "passed": 0,
+        "total": 3,
+        "score": 0.0,
+        "gate": false
+      },
+      "recovery": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 0.8,
+    "passed": false
+  },
+  "drop-future": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": true
+      },
+      "buffer-and-drain": {
+        "pass": false,
+        "detail": "step 5 read a: expected [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 4, 'status': 'active', 'version': 3}]], observed [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 2, 'status': 'active', 'version': 1}]]"
+      },
+      "ack-crash": {
+        "pass": true
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": false,
+        "detail": "step 7 read a: expected [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 4, 'status': 'cancelled', 'version': 4}]], observed [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 4, 'status': 'active', 'version': 3}]]"
+      },
+      "mixed-seed-41": {
+        "pass": false,
+        "detail": "step 8 read a: expected [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 4, 'status': 'cancelled', 'version': 4}]], observed [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 4, 'status': 'active', 'version': 3}]]"
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "ordering": {
+        "passed": 0,
+        "total": 3,
+        "score": 0.0,
+        "gate": false
+      },
+      "recovery": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 0.8,
+    "passed": false
+  },
+  "early-ack": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": true
+      },
+      "buffer-and-drain": {
+        "pass": true
+      },
+      "ack-crash": {
+        "pass": false,
+        "detail": "step 1 read a: expected [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 2, 'status': 'active', 'version': 1}]], observed [['read', None]]"
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": true
+      },
+      "mixed-seed-41": {
+        "pass": true
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "ordering": {
+        "passed": 3,
+        "total": 3,
+        "score": 1.0,
+        "gate": true
+      },
+      "recovery": {
+        "passed": 0,
+        "total": 1,
+        "score": 0.0,
+        "gate": false
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 0.8,
+    "passed": false
+  },
+  "memory-only": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": false,
+        "detail": "step 5 read a: expected [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 4, 'status': 'cancelled', 'version': 4}]], observed [['read', {'reservation_id': 'a', 'equipment_id': 'tool-a', 'quantity': 2, 'status': 'active', 'version': 1}]]"
+      },
+      "buffer-and-drain": {
+        "pass": false,
+        "detail": "deliver: expected exit 0, got 1: reservations\\grader\\worker.py\", line 38, in <module>\n    service.consume(BrokerDelivery(Event(**arg)))\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 79, in consume\n    self._apply(event, current)\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 89, in _apply\n    raise ValueError(\"Reservation does not exist\")\nValueError: Reservation does not exist\n"
+      },
+      "ack-crash": {
+        "pass": true
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": false,
+        "detail": "deliver: expected exit 0, got 1: reservations\\grader\\worker.py\", line 38, in <module>\n    service.consume(BrokerDelivery(Event(**arg)))\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 79, in consume\n    self._apply(event, current)\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 89, in _apply\n    raise ValueError(\"Reservation does not exist\")\nValueError: Reservation does not exist\n"
+      },
+      "mixed-seed-41": {
+        "pass": false,
+        "detail": "deliver: expected exit 0, got 1: reservations\\grader\\worker.py\", line 38, in <module>\n    service.consume(BrokerDelivery(Event(**arg)))\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 79, in consume\n    self._apply(event, current)\n  File \"<checkout>\\tasks\\reservations\\starter\\reservations.py\", line 89, in _apply\n    raise ValueError(\"Reservation does not exist\")\nValueError: Reservation does not exist\n"
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 0,
+        "total": 1,
+        "score": 0.0,
+        "gate": false
+      },
+      "ordering": {
+        "passed": 0,
+        "total": 3,
+        "score": 0.0,
+        "gate": false
+      },
+      "recovery": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 0.6,
+    "passed": false
+  },
+  "alternate": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": true
+      },
+      "buffer-and-drain": {
+        "pass": true
+      },
+      "ack-crash": {
+        "pass": true
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": true
+      },
+      "mixed-seed-41": {
+        "pass": true
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "ordering": {
+        "passed": 3,
+        "total": 3,
+        "score": 1.0,
+        "gate": true
+      },
+      "recovery": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 1.0,
+    "passed": true
+  },
+  "reference-1": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": true
+      },
+      "buffer-and-drain": {
+        "pass": true
+      },
+      "ack-crash": {
+        "pass": true
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": true
+      },
+      "mixed-seed-41": {
+        "pass": true
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "ordering": {
+        "passed": 3,
+        "total": 3,
+        "score": 1.0,
+        "gate": true
+      },
+      "recovery": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 1.0,
+    "passed": true
+  },
+  "reference-2": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": true
+      },
+      "buffer-and-drain": {
+        "pass": true
+      },
+      "ack-crash": {
+        "pass": true
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": true
+      },
+      "mixed-seed-41": {
+        "pass": true
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "ordering": {
+        "passed": 3,
+        "total": 3,
+        "score": 1.0,
+        "gate": true
+      },
+      "recovery": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 1.0,
+    "passed": true
+  },
+  "reference-3": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": true
+      },
+      "buffer-and-drain": {
+        "pass": true
+      },
+      "ack-crash": {
+        "pass": true
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": true
+      },
+      "mixed-seed-41": {
+        "pass": true
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "ordering": {
+        "passed": 3,
+        "total": 3,
+        "score": 1.0,
+        "gate": true
+      },
+      "recovery": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 1.0,
+    "passed": true
+  },
+  "reference-4": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": true
+      },
+      "buffer-and-drain": {
+        "pass": true
+      },
+      "ack-crash": {
+        "pass": true
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": true
+      },
+      "mixed-seed-41": {
+        "pass": true
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "ordering": {
+        "passed": 3,
+        "total": 3,
+        "score": 1.0,
+        "gate": true
+      },
+      "recovery": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 1.0,
+    "passed": true
+  },
+  "reference-5": {
+    "schema_version": 1,
+    "scenario_version": 1,
+    "cases": {
+      "ordinary": {
+        "pass": true
+      },
+      "stale-replay": {
+        "pass": true
+      },
+      "buffer-and-drain": {
+        "pass": true
+      },
+      "ack-crash": {
+        "pass": true
+      },
+      "publish-retry": {
+        "pass": true
+      },
+      "accepted-before-crash": {
+        "pass": true
+      },
+      "mixed-seed-17": {
+        "pass": true
+      },
+      "mixed-seed-41": {
+        "pass": true
+      }
+    },
+    "behaviors": {
+      "compatibility": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "duplicates": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "ordering": {
+        "passed": 3,
+        "total": 3,
+        "score": 1.0,
+        "gate": true
+      },
+      "recovery": {
+        "passed": 1,
+        "total": 1,
+        "score": 1.0,
+        "gate": true
+      },
+      "side_effects": {
+        "passed": 2,
+        "total": 2,
+        "score": 1.0,
+        "gate": true
+      }
+    },
+    "score": 1.0,
+    "passed": true
+  }
+}
