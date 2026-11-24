@@ -8,11 +8,13 @@ import subprocess
 import tempfile
 import time
 import json
+import hashlib
+from datetime import datetime, timezone
 
 
-def run_agent(command, checkout, env, seconds):
+def run_agent(command, checkout, env, seconds, stdout=None, stderr=None):
     started = time.monotonic()
-    with subprocess.Popen(command, cwd=checkout, env=env,
+    with subprocess.Popen(command, cwd=checkout, env=env, stdout=stdout, stderr=stderr,
                           start_new_session=os.name != "nt") as process:
         if os.name == "nt":
             import ctypes
@@ -46,13 +48,52 @@ def run_agent(command, checkout, env, seconds):
     result = dict(status=status, exit_code=code, timeout_seconds=seconds,
                   elapsed_seconds=round(time.monotonic() - started, 3))
     print(json.dumps(result), flush=True)
-    return code
+    return result
+
+
+def capture_run(command, checkout, env, seconds, output, revision, agent_version, model):
+    output.mkdir(parents=True, exist_ok=False)
+    manifest = dict(schema_version=1, started_at=datetime.now(timezone.utc).isoformat(),
+                    agent_version=agent_version, requested_model=model, command=command[1:],
+                    starting_revision=revision, timeout_seconds=seconds, status="starting",
+                    launcher_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
+    manifest_path = output / "manifest.json"
+    def save():
+        draft = output / "manifest.tmp"
+        draft.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        draft.replace(manifest_path)
+    save()
+    print(f"Run artifacts: {output}", flush=True)
+    try:
+        with (output / "trace.jsonl").open("wb") as trace, (output / "stderr.log").open("wb") as errors:
+            manifest.update(run_agent(command, checkout, env, seconds, trace, errors))
+        # Use a separate index so candidate commits, staged edits and untracked files
+        # all contribute to the final working tree relative to the starting revision.
+        with tempfile.TemporaryDirectory() as scratch:
+            git_env = dict(os.environ, GIT_INDEX_FILE=str(Path(scratch) / "index"))
+            def git(*args, **kwargs):
+                return subprocess.run(["git", *args], cwd=checkout, env=git_env, check=True, **kwargs)
+            git("read-tree", revision)
+            git("add", "-A", "--", ".")
+            patch = output / "submission.patch"
+            with patch.open("wb") as stream:
+                git("diff", "--cached", "--binary", "--full-index", "--no-ext-diff",
+                    "--no-textconv", revision, "--", stdout=stream)
+            manifest["patch_sha256"] = hashlib.sha256(patch.read_bytes()).hexdigest()
+    except Exception as exc:
+        manifest.update(status="infrastructure_error", error=str(exc))
+        raise
+    finally:
+        save()
+    return manifest["exit_code"]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true", help="use existing ChatGPT access")
     parser.add_argument("--timeout-seconds", type=int, default=900)
+    parser.add_argument("--model", help="explicit Codex model identifier")
+    parser.add_argument("--output", type=Path, help="new directory for run artifacts")
     parser.add_argument("--bundle", type=Path, help="override the candidate bundle location")
     args = parser.parse_args()
     if args.timeout_seconds < 1:
@@ -85,10 +126,14 @@ def main():
         parser.exit(1, "Candidate revision does not match the Task A package.\n")
     print(f"Candidate checkout: {checkout}\nRevision: {revision}", flush=True)
     if args.run:
-        return run_agent([
-            codex, "exec", "--ephemeral", "--sandbox", "workspace-write",
-            "Read TASK.md, implement the requested changes, and run the visible tests.",
-        ], checkout, env, args.timeout_seconds)
+        command = [codex, "exec", "--json", "--ephemeral", "--sandbox", "workspace-write"]
+        if args.model:
+            command.extend(["--model", args.model])
+        command.append("Read TASK.md, implement the requested changes, and run the visible tests.")
+        version = subprocess.check_output([codex, "--version"], text=True, env=env).strip()
+        output = args.output or checkout.with_name(checkout.name + "-run")
+        return capture_run(command, checkout, env, args.timeout_seconds, output.resolve(),
+                           revision, version, args.model)
     return 0
 
 
