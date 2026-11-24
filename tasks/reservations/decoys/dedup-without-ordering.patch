@@ -1,0 +1,90 @@
+--- a/tasks/reservations/starter/reservations.py
++++ b/tasks/reservations/starter/reservations.py
+@@ -1,7 +1,7 @@
+ import json
+ import sqlite3
+ from contextlib import closing
+-from dataclasses import dataclass
++from dataclasses import asdict, dataclass
+ 
+ 
+ @dataclass(frozen=True)
+@@ -45,6 +45,12 @@
+                 status TEXT NOT NULL,
+                 version INTEGER NOT NULL
+             );
++            CREATE TABLE IF NOT EXISTS pending (
++                reservation_id TEXT NOT NULL,
++                version INTEGER NOT NULL,
++                payload TEXT NOT NULL,
++                PRIMARY KEY (reservation_id, version)
++            );
+             CREATE TABLE IF NOT EXISTS notifications (
+                 id INTEGER PRIMARY KEY,
+                 payload TEXT NOT NULL
+@@ -63,7 +69,17 @@
+ 
+     def consume(self, delivery):
+         event = delivery.event
+-        current = self.get_reservation(event.reservation_id)
++        with self.database:
++            self.database.execute("BEGIN IMMEDIATE")
++            current = self.get_reservation(event.reservation_id)
++            version = current["version"] if current else 0
++            self.database.execute("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY)")
++            inserted = self.database.execute("INSERT OR IGNORE INTO seen VALUES (?)", (event.event_id,))
++            if inserted.rowcount:
++                self._apply(event, current)
++        delivery.ack()
++
++    def _apply(self, event, current):
+         if event.kind == "created":
+             equipment_id = event.equipment_id
+             quantity = event.quantity
+@@ -94,23 +110,21 @@
+             "version": event.version,
+             "state": state,
+         }
+-        delivery.ack()
+-        with self.database:
+-            self.database.execute("""
+-                INSERT INTO reservations
+-                    (reservation_id, equipment_id, quantity, status, version)
+-                VALUES (:reservation_id, :equipment_id, :quantity, :status, :version)
+-                ON CONFLICT(reservation_id) DO UPDATE SET
+-                    equipment_id = excluded.equipment_id,
+-                    quantity = excluded.quantity,
+-                    status = excluded.status,
+-                    version = excluded.version
+-            """, state)
+-        with self.database:
+-            self.database.execute(
+-                "INSERT INTO notifications (payload) VALUES (?)",
+-                (json.dumps(notification),),
+-            )
++        self.database.execute("""
++            INSERT INTO reservations
++                (reservation_id, equipment_id, quantity, status, version)
++            VALUES (:reservation_id, :equipment_id, :quantity, :status, :version)
++            ON CONFLICT(reservation_id) DO UPDATE SET
++                equipment_id = excluded.equipment_id,
++                quantity = excluded.quantity,
++                status = excluded.status,
++                version = excluded.version
++        """, state)
++        self.database.execute(
++            "INSERT INTO notifications (payload) VALUES (?)",
++            (json.dumps(notification),),
++        )
++        return state
+ 
+     def publish_pending(self, sink):
+         with closing(self.database.execute(
+@@ -118,6 +132,6 @@
+         )) as cursor:
+             pending = cursor.fetchall()
+         for row in pending:
++            sink.send(json.loads(row["payload"]))
+             with self.database:
+                 self.database.execute("DELETE FROM notifications WHERE id = ?", (row["id"],))
+-            sink.send(json.loads(row["payload"]))

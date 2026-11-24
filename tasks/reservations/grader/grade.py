@@ -83,7 +83,7 @@ def run_case(candidate, db, actions):
                 if kind != "sent" or notice != notices.get(notice["event_id"]):
                     raise ValueError(f"step {step}: unexpected notification {notice}")
                 observed[notice["event_id"]] = notice
-        for key in {e["reservation_id"] for e in delivered}:
+        for key in sorted({e["reservation_id"] for e in delivered}):
             actual = call("read", key)
             wanted = [["read", states.get(key)]]
             if actual != wanted:
@@ -107,5 +107,19 @@ if __name__ == "__main__":
                 results[name] = {"pass": False, "detail": str(exc)}
             else:
                 results[name] = {"pass": True}
-    print(json.dumps({"scenario_version": 1, "cases": results}, indent=2))
+    groups = {
+        "compatibility": ["ordinary"],
+        "duplicates": ["stale-replay"],
+        "ordering": ["buffer-and-drain", "mixed-seed-17", "mixed-seed-41"],
+        "recovery": ["ack-crash"],
+        "side_effects": ["publish-retry", "accepted-before-crash"],
+    }
+    gates = {}
+    for behavior, names in groups.items():
+        passed = sum(results[name]["pass"] for name in names)
+        gates[behavior] = dict(passed=passed, total=len(names), score=passed / len(names),
+                               gate=passed == len(names))
+    score = sum(gate["score"] for gate in gates.values()) / len(gates)
+    print(json.dumps(dict(schema_version=1, scenario_version=1, cases=results, behaviors=gates,
+                          score=score, passed=all(g["gate"] for g in gates.values())), indent=2))
     sys.exit(int(any(not result["pass"] for result in results.values())))
