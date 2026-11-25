@@ -93,9 +93,13 @@ def main():
     parser.add_argument("--run", action="store_true", help="use existing ChatGPT access")
     parser.add_argument("--timeout-seconds", type=int, default=900)
     parser.add_argument("--model", help="explicit Codex model identifier")
+    parser.add_argument("--catalog-model", action="store_true",
+                        help="select a listed model from the signed-in CLI catalog")
     parser.add_argument("--output", type=Path, help="new directory for run artifacts")
     parser.add_argument("--bundle", type=Path, help="override the candidate bundle location")
     args = parser.parse_args()
+    if args.model and args.catalog_model:
+        parser.error("choose either --model or --catalog-model")
     if args.timeout_seconds < 1:
         parser.error("--timeout-seconds must be positive")
     bundled = Path(__file__).resolve().with_name("task-a-candidate.bundle")
@@ -118,6 +122,15 @@ def main():
         status = subprocess.run([codex, "login", "status"], capture_output=True, text=True, env=env)
         if status.returncode or "chatgpt" not in (status.stdout + status.stderr).lower():
             parser.exit(1, "An active Codex ChatGPT sign-in is required.\n")
+        if args.catalog_model:
+            catalog = subprocess.check_output([codex, "debug", "models"], env=env)
+            data = json.loads(catalog)
+            entries = data.get("models", []) if isinstance(data, dict) else data
+            listed = [m for m in entries if m.get("visibility") == "list" and m.get("slug")]
+            if not listed:
+                parser.exit(1, "The signed-in CLI catalog returned no listed models.\n")
+            args.model = min(listed, key=lambda m: m.get("priority", 9999))["slug"]
+            print(f"Selected catalog model: {args.model}", flush=True)
     checkout = Path(tempfile.mkdtemp(prefix="task-a-candidate-"))
     subprocess.run(["git", "clone", "-q", "-b", "main", str(bundle), str(checkout)], check=True)
     subprocess.run(["git", "remote", "remove", "origin"], cwd=checkout, check=True)
