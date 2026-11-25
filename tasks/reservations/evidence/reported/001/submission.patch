@@ -1,0 +1,196 @@
+diff --git a/reservations.py b/reservations.py
+index e4ea9bdf3f68f76f87a31ff784980f4e24f8ca07..d383580a5ec5f2f9f72ffc18fbf91da36370d172 100644
+--- a/reservations.py
++++ b/reservations.py
+@@ -2,6 +2,7 @@ import json
+ import sqlite3
+ from contextlib import closing
+ from dataclasses import dataclass
++from threading import RLock
+ 
+ 
+ @dataclass(frozen=True)
+@@ -35,7 +36,8 @@ class RecordingSink:
+ 
+ class ReservationService:
+     def __init__(self, path):
+-        self.database = sqlite3.connect(path)
++        self._database_lock = RLock()
++        self.database = sqlite3.connect(path, check_same_thread=False)
+         self.database.row_factory = sqlite3.Row
+         self.database.executescript("""
+             CREATE TABLE IF NOT EXISTS reservations (
+@@ -49,13 +51,23 @@ class ReservationService:
+                 id INTEGER PRIMARY KEY,
+                 payload TEXT NOT NULL
+             );
++            CREATE TABLE IF NOT EXISTS pending_events (
++                event_id TEXT NOT NULL UNIQUE,
++                reservation_id TEXT NOT NULL,
++                version INTEGER NOT NULL,
++                kind TEXT NOT NULL,
++                equipment_id TEXT,
++                quantity INTEGER,
++                PRIMARY KEY (reservation_id, version)
++            );
+         """)
+ 
+     def close(self):
+-        self.database.close()
++        with self._database_lock:
++            self.database.close()
+ 
+     def get_reservation(self, reservation_id):
+-        with closing(self.database.execute(
++        with self._database_lock, closing(self.database.execute(
+             "SELECT * FROM reservations WHERE reservation_id = ?", (reservation_id,)
+         )) as cursor:
+             row = cursor.fetchone()
+@@ -63,7 +75,37 @@ class ReservationService:
+ 
+     def consume(self, delivery):
+         event = delivery.event
+-        current = self.get_reservation(event.reservation_id)
++        reservation_id = event.reservation_id
++        with self._database_lock, self.database:
++            current = self.get_reservation(reservation_id)
++            version = current["version"] if current is not None else 0
++            # Each version identifies one event, so the committed version
++            # also records all applied events for this reservation.
++            if event.version > version:
++                self.database.execute("""
++                    INSERT INTO pending_events
++                        (event_id, reservation_id, version, kind, equipment_id, quantity)
++                    VALUES (?, ?, ?, ?, ?, ?)
++                    ON CONFLICT(reservation_id, version) DO NOTHING
++                """, (event.event_id, reservation_id, event.version, event.kind,
++                      event.equipment_id, event.quantity))
++
++            while True:
++                with closing(self.database.execute("""
++                    SELECT * FROM pending_events
++                    WHERE reservation_id = ? AND version = ?
++                """, (reservation_id, version + 1))) as cursor:
++                    row = cursor.fetchone()
++                if row is None:
++                    break
++                current = self._apply_event(Event(**dict(row)), current)
++                version = current["version"]
++                self.database.execute("""
++                    DELETE FROM pending_events WHERE reservation_id = ? AND version = ?
++                """, (reservation_id, version))
++        delivery.ack()
++
++    def _apply_event(self, event, current):
+         if event.kind == "created":
+             equipment_id = event.equipment_id
+             quantity = event.quantity
+@@ -94,30 +136,28 @@ class ReservationService:
+             "version": event.version,
+             "state": state,
+         }
+-        delivery.ack()
+-        with self.database:
+-            self.database.execute("""
+-                INSERT INTO reservations
+-                    (reservation_id, equipment_id, quantity, status, version)
+-                VALUES (:reservation_id, :equipment_id, :quantity, :status, :version)
+-                ON CONFLICT(reservation_id) DO UPDATE SET
+-                    equipment_id = excluded.equipment_id,
+-                    quantity = excluded.quantity,
+-                    status = excluded.status,
+-                    version = excluded.version
+-            """, state)
+-        with self.database:
+-            self.database.execute(
+-                "INSERT INTO notifications (payload) VALUES (?)",
+-                (json.dumps(notification),),
+-            )
++        self.database.execute("""
++            INSERT INTO reservations
++                (reservation_id, equipment_id, quantity, status, version)
++            VALUES (:reservation_id, :equipment_id, :quantity, :status, :version)
++            ON CONFLICT(reservation_id) DO UPDATE SET
++                equipment_id = excluded.equipment_id,
++                quantity = excluded.quantity,
++                status = excluded.status,
++                version = excluded.version
++        """, state)
++        self.database.execute(
++            "INSERT INTO notifications (payload) VALUES (?)",
++            (json.dumps(notification),),
++        )
++        return state
+ 
+     def publish_pending(self, sink):
+-        with closing(self.database.execute(
++        with self._database_lock, closing(self.database.execute(
+             "SELECT id, payload FROM notifications ORDER BY id"
+         )) as cursor:
+             pending = cursor.fetchall()
+         for row in pending:
+-            with self.database:
+-                self.database.execute("DELETE FROM notifications WHERE id = ?", (row["id"],))
+             sink.send(json.loads(row["payload"]))
++            with self._database_lock, self.database:
++                self.database.execute("DELETE FROM notifications WHERE id = ?", (row["id"],))
+diff --git a/tests/test_reservations.py b/tests/test_reservations.py
+index 710d6d2bb23d4effa1c5859c9d1252a607c0ace5..94347cdaff19ad1d509e452145639325d74b597f 100644
+--- a/tests/test_reservations.py
++++ b/tests/test_reservations.py
+@@ -48,3 +48,55 @@ class ReservationServiceTests(unittest.TestCase):
+         sink = RecordingSink()
+         self.service.publish_pending(sink)
+         self.assertEqual(set(sink.notifications), {"e1"})
++
++    def test_buffered_events_survive_reopen_and_drain_in_version_order(self):
++        change = Event("e2", "r1", 2, "quantity_changed", quantity=4)
++        self.deliver(Event("e3", "r1", 3, "cancelled"))
++        self.deliver(change)
++        self.deliver(change)
++        self.deliver(Event("other", "r2", 1, "created", "saw", 1))
++        self.assertIsNone(self.service.get_reservation("r1"))
++        self.assertEqual(self.service.get_reservation("r2")["version"], 1)
++
++        self.service.close()
++        self.service = ReservationService(self.path)
++        create = Event("e1", "r1", 1, "created", "drill", 4)
++        self.deliver(create)
++        self.deliver(change)
++        self.deliver(create)
++        self.assertEqual(self.service.get_reservation("r1"), {
++            "reservation_id": "r1", "equipment_id": "drill", "quantity": 4,
++            "status": "cancelled", "version": 3,
++        })
++
++        sink = RecordingSink()
++        self.service.publish_pending(sink)
++        self.assertCountEqual(
++            [attempt["event_id"] for attempt in sink.attempts],
++            ["e1", "e2", "e3", "other"],
++        )
++        self.assertEqual(sink.notifications["e2"]["state"]["status"], "active")
++        self.assertEqual(sink.notifications["e2"]["state"]["version"], 2)
++
++    def test_retry_after_sink_accepts_but_raises(self):
++        class UncertainSink(RecordingSink):
++            def send(self, notification):
++                super().send(notification)
++                if len(self.attempts) == 1:
++                    raise ConnectionError("No response from sink")
++
++        self.deliver(Event("e1", "r1", 1, "created", "drill", 2))
++        sink = UncertainSink()
++        with self.assertRaises(ConnectionError):
++            self.service.publish_pending(sink)
++
++        self.service.close()
++        self.service = ReservationService(self.path)
++        self.deliver(Event("e2", "r1", 2, "quantity_changed", quantity=4))
++        self.service.publish_pending(sink)
++        self.service.publish_pending(sink)
++
++        attempts = [item for item in sink.attempts if item["event_id"] == "e1"]
++        self.assertEqual(attempts, [sink.notifications["e1"]] * 2)
++        self.assertEqual(attempts[0]["state"]["quantity"], 2)
++        self.assertEqual(set(sink.notifications), {"e1", "e2"})
