@@ -18,3 +18,9 @@ The agent used a temporary Python installation in the candidate checkout. Cleanu
 The run preceded structured trace capture and timeout enforcement. Fixture tests exercised the new launcher. A fresh capture pilot is still needed to verify a real model identifier, elapsed time, trace, and a patch that replays from the pinned revision. Use an explicit model and record the applicable billing evidence if available. Keep both pilots outside reporting denominators.
 
 The prompt and scoring rules did not change as a result of this review. The task and grader reporting freeze remains pending.
+
+## Structured capture pilot · 25 November 2026
+
+The first explicit-model launch requested gpt-5.4 and ended with an unsupported-model error before any edits. The next live launch selected gpt-6.2-sol from the account catalog. Codex CLI 0.171.0-alpha.13 completed in 66.562 seconds under a 900-second limit. The trace ended with turn.completed and reported 185,403 input tokens (168,704 cached) and 1,971 output tokens. The billed amount is unknown.
+
+The captured patch SHA-256 matched the manifest. It changed reservations.py and tests/test_reservations.py. Applied to a clean clone of candidate 3380d1f5bdc3dc7e4972a220b5ccaae7836f89dd, it passed four visible tests and all eight local grader scenarios. This patch has local replay evidence. The earlier Linux double replay covered the first smoke submission. Reported attempts remain zero.
