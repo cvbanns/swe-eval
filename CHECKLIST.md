@@ -71,7 +71,7 @@ Status values: **Verified** (evidence checked into repo), **In progress**, **Pen
 | R06 | Representative failure walkthroughs and testable follow-up experiments | Verified | [docs/technical-report.md](docs/technical-report.md) |
 | R07 | Technical report, README with measured 3×3×3 table, and five-minute reviewer walkthrough | Verified | [README.md](README.md), [docs/technical-report.md](docs/technical-report.md), [docs/walkthrough.md](docs/walkthrough.md) |
 | R08 | Automated pre-publication audit (history, tags, bundles, secrets, local paths, license) | Verified | [runner/audit_repo.py](runner/audit_repo.py), [.github/workflows/verify-tasks.yml](.github/workflows/verify-tasks.yml) |
-| R09 | Public repository visibility switch and `portfolio-v1.0.0` release tag | Pending | Ready for user approval to make repo public and tag `portfolio-v1.0.0` |
+| R09 | Public repository (`https://github.com/cvbanns/swe-eval-tasks`) and immutable `portfolio-v1.0.0` release tag | Verified | Tag `portfolio-v1.0.0` (bundles `task-a-v1.0.0`, `task-b-v1.0.0`, `task-c-v1.0.1`, runner `92806d2`) |
 
 ## Decision Log
 
