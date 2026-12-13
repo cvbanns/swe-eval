@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "mode": "reported",
+  "adapter": "codex",
+  "task": "b",
+  "task_tag": "task-b-v1.0.0",
+  "starting_revision": "d736c34aba29d65c5ed35bccc6a3c34544ab33f7",
+  "requested_model": "gpt-6.2-astra",
+  "timeout_seconds": 900,
+  "max_budget_usd": null,
+  "max_turns": null,
+  "started_at": "2026-12-13T07:59:11.379915+00:00",
+  "status": "completed",
+  "adapter_sha256": "9acd9623e867405832127e710295a98961b4b7a3e028a77f8ae87efd90c63fb7",
+  "exit_code": 0,
+  "elapsed_seconds": 35.24,
+  "patch_sha256": "eb364fa244f2dbad783fb1d50ea3a538c825a2446956073d28b4c50f25a46ffb"
+}

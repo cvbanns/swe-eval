@@ -1,0 +1,105 @@
+diff --git a/router.py b/router.py
+index b534f3b6a7aa9e6b56658d38d4c99d344b791f29..18828071eb8f9643fd99bc3dafe5a0bf5d31f33e 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,82 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Latency-aware routing with bounded retries and live recovery trials."""
+ from __future__ import annotations
+ 
+-from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
++from dataclasses import dataclass
++
++from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool, UpstreamResponse
++
++
++@dataclass
++class CarrierHealth:
++    latency: float | None = None
++    backoff: int = 0
++    eligible_at: int = 0
++    successes: int = 0
++
++    def observe(self, response: UpstreamResponse, sequence: int) -> None:
++        if response.ok:
++            sample = response.latency_ms
++            if self.latency is None or self.backoff:
++                self.latency = sample
++            else:
++                self.latency = 0.5 * (self.latency + sample)
++            self.successes += 1
++            if self.successes >= 4:
++                self.backoff = 0
++        elif response.error in RETRYABLE_ERRORS:
++            self.backoff = min(48, max(12, 2 * self.backoff))
++            self.eligible_at = sequence + self.backoff
++            self.successes = 0
+ 
+ 
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    def __init__(self) -> None:
++        self.health: dict[str, CarrierHealth] = {}
++        self.sequence = 0
++        self.retry_credit = 1.0
++        self.last_trial = 0
++        self.last_used: dict[str, int] = {}
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
+-        resp = pool.send(primary, request)
+-        if resp.ok:
+-            return RouteResult(ok=True, carrier_id=primary)
++        self.sequence += 1
++        self.retry_credit = min(2.0, self.retry_credit + 0.1)
++        for carrier in carriers:
++            if carrier not in self.health:
++                self.health[carrier] = CarrierHealth()
++
++        def rank(carrier: str) -> tuple[int, float]:
++            state = self.health[carrier]
++            wait = max(0, state.eligible_at - self.sequence)
++            return wait, state.latency if state.latency is not None else 0.0
++
++        ordered = sorted(carriers, key=rank)
++        chosen = ordered[0]
++        # Use occasional idempotent traffic to reassess stale latency estimates.
++        # Trials replace a normal send and therefore add no probe load.
++        if request.idempotent and self.sequence - self.last_trial >= 16:
++            ready = [c for c in ordered if self.health[c].eligible_at <= self.sequence]
++            if ready:
++                oldest = min(ready, key=lambda c: self.last_used.get(c, 0))
++                if self.sequence - self.last_used.get(oldest, 0) >= 32:
++                    chosen = oldest
++                    self.last_trial = self.sequence
+ 
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
+-            second = pool.send(backup, request)
+-            if second.ok:
+-                return RouteResult(ok=True, carrier_id=backup)
+-            return RouteResult(ok=False, carrier_id=backup, error=second.error)
++        def send(carrier: str) -> UpstreamResponse:
++            response = pool.send(carrier, request)
++            self.last_used[carrier] = self.sequence
++            self.health[carrier].observe(response, self.sequence)
++            return response
+ 
+-        return RouteResult(ok=False, carrier_id=primary, error=resp.error)
++        response = send(chosen)
++        if (not response.ok and request.idempotent is True
++                and response.error in RETRYABLE_ERRORS and self.retry_credit >= 1):
++            backup = next((c for c in ordered if c != chosen and rank(c)[0] == 0), None)
++            if backup is not None:
++                self.retry_credit -= 1
++                chosen = backup
++                response = send(chosen)
++        return RouteResult(ok=response.ok, carrier_id=chosen, error=response.error)

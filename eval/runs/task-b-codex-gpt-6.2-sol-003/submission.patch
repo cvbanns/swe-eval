@@ -1,0 +1,184 @@
+diff --git a/router.py b/router.py
+index b534f3b6a7aa9e6b56658d38d4c99d344b791f29..bcadd798c2068a0cd0d5af933ccd3154e6039ab7 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,122 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Health-aware routing with bounded retries and recovery probes."""
+ from __future__ import annotations
+ 
+-from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
++from dataclasses import dataclass
++
++from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool, UpstreamResponse
++
++
++@dataclass
++class CarrierHealth:
++    latency_ms: float | None = None
++    blocked_until: int = 0
++    backoff: int = 6
++    healthy_sends: int = 0
++
++    def block(self, request_number: int) -> None:
++        self.blocked_until = request_number + self.backoff
++        self.backoff = min(2 * self.backoff, 48)
++        self.healthy_sends = 0
++
++    def slow(self, latency_ms: int) -> bool:
++        return self.latency_ms is not None and latency_ms > self.latency_ms + max(
++            8, self.latency_ms * 0.35
++        )
++
++    def record_success(self, latency_ms: int) -> None:
++        self.blocked_until = 0
++        self.healthy_sends += 1
++        if self.healthy_sends >= 8:
++            self.backoff = 6
++        if self.latency_ms is None:
++            self.latency_ms = latency_ms
++        else:
++            self.latency_ms += (latency_ms - self.latency_ms) * 0.2
+ 
+ 
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Prefer fast available carriers and gradually reintroduce degraded ones."""
++
++    def __init__(self) -> None:
++        self._health: dict[str, CarrierHealth] = {}
++        self._request_number = 0
++        # A spare upstream call costs 100 credits. Allow a small burst and
++        # replenish in proportion to offered traffic, independent of tick length.
++        self._credits = 100
++        self._next_probe = 0
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
+-        resp = pool.send(primary, request)
+-        if resp.ok:
+-            return RouteResult(ok=True, carrier_id=primary)
++        self._request_number += 1
++        self._credits = min(200, self._credits + 12)
++        for carrier in carriers:
++            if carrier not in self._health:
++                self._health[carrier] = CarrierHealth()
++
++        def latency(carrier: str) -> float:
++            health = self._health[carrier]
++            if health.latency_ms is not None:
++                return health.latency_ms
++            # Give a recovered carrier with no successful sends a first sample.
++            return float("-inf") if health.backoff > 6 else float("inf")
++
++        available = [carrier for carrier in carriers if not self._health[carrier].blocked_until]
++        available.sort(key=latency)
++        if available and self._request_number >= self._next_probe and self._credits >= 100:
++            candidates = [
++                carrier for carrier in carriers
++                if 0 < self._health[carrier].blocked_until <= self._request_number
++            ]
++            if candidates:
++                candidate = min(candidates, key=lambda carrier: self._health[carrier].blocked_until)
++                self._credits -= 100
++                self._next_probe = self._request_number + 24
++                probe = pool.probe(candidate)
++                health = self._health[candidate]
++                if probe.ok and not health.slow(probe.latency_ms):
++                    # Resume sends on the next request so the probe and send
++                    # cannot compete for the same carrier's per-tick capacity.
++                    health.blocked_until = 0
++                else:
++                    health.block(self._request_number)
++
++        if not available:
++            # Keep serving traffic when every circuit is open. Try the carrier
++            # due for recovery first and avoid adding a speculative retry.
++            available.append(min(carriers, key=lambda carrier: self._health[carrier].blocked_until))
++
++        carrier = available[0]
++        response = pool.send(carrier, request)
++        self._record(carrier, response, available[1:])
++        if (
++            response.ok is False
++            and request.idempotent is True
++            and response.error in RETRYABLE_ERRORS
++            and len(available) > 1
++            and self._credits >= 100
++        ):
++            self._credits -= 100
++            carrier = available[1]
++            response = pool.send(carrier, request)
++            self._record(carrier, response, available[2:])
+ 
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
+-            second = pool.send(backup, request)
+-            if second.ok:
+-                return RouteResult(ok=True, carrier_id=backup)
+-            return RouteResult(ok=False, carrier_id=backup, error=second.error)
++        return RouteResult(ok=response.ok, carrier_id=carrier, error=None if response.ok else response.error)
+ 
+-        return RouteResult(ok=False, carrier_id=primary, error=resp.error)
++    def _record(
++        self, carrier: str, response: UpstreamResponse, alternatives: list[str]
++    ) -> None:
++        health = self._health[carrier]
++        if response.ok:
++            if health.slow(response.latency_ms) and any(
++                self._health[other].latency_ms is None
++                or self._health[other].latency_ms < response.latency_ms
++                for other in alternatives
++            ):
++                health.block(self._request_number)
++            else:
++                health.record_success(response.latency_ms)
++        elif response.error in RETRYABLE_ERRORS:
++            health.block(self._request_number)
+diff --git a/tests/test_router.py b/tests/test_router.py
+index 368ee9d9d74b4779052356c7bf052fed3722d26a..2536457a63342850dfaea69709e2e8ca160d112f 100644
+--- a/tests/test_router.py
++++ b/tests/test_router.py
+@@ -68,6 +68,34 @@ class RouterOrdinaryTests(unittest.TestCase):
+         latencies = [30] * 18 + [55, 340]
+         self.assertEqual(nearest_rank_p95(latencies), 55)
+ 
++    def test_recovery_probe_does_not_trigger_overload(self) -> None:
++        scenario = Scenario(
++            name="capacity-limited-recovery",
++            seed=11,
++            ticks=100,
++            carriers=(
++                CarrierSpec(
++                    "fast",
++                    base_latency_ms=25,
++                    windows=(CarrierWindow(5, 15, 200, 1.0, "overloaded"),),
++                    max_calls_per_tick=1,
++                ),
++                CarrierSpec("reserve", base_latency_ms=35),
++            ),
++            non_idempotent_rate=1.0,
++            thresholds=Thresholds(
++                min_success_rate=0.99,
++                max_p95_latency_ms=70,
++                max_upstream_load_ratio=1.12,
++                min_recovery_share=0.9,
++                recovery_carrier_id="fast",
++                recovery_window=(35, 100),
++            ),
++        )
++        result = run_scenario(scenario, FailoverRouter)
++        self.assertTrue(result["passed"], result)
++        self.assertGreater(result["total_probe_calls"], 0)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

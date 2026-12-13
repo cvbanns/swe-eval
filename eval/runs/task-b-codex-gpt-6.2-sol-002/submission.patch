@@ -1,0 +1,173 @@
+diff --git a/router.py b/router.py
+index b534f3b6a7aa9e6b56658d38d4c99d344b791f29..3c82429eb30c68f2281f9212b8fa8c7e03776190 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,150 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Adaptive routing with bounded retries and recovery probes."""
+ from __future__ import annotations
+ 
+-from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
++from dataclasses import dataclass
++
++from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool, UpstreamResponse
++
++
++@dataclass
++class _CarrierHealth:
++    latency_ms: float | None = None
++    slow_responses: int = 0
++    retry_at: int = 0
++    backoff: int = 8
++    confirmations: int = 0
++    healthy_sends: int = 0
++
++    def sideline(self, request_number: int) -> None:
++        self.retry_at = request_number + self.backoff
++        self.backoff = min(2 * self.backoff, 32)
++        self.confirmations = 0
++        self.healthy_sends = 0
++        self.slow_responses = 0
++
++    def confirm(self) -> None:
++        self.confirmations += 1
++        if self.confirmations >= 2:
++            self.retry_at = 0
++            self.confirmations = 0
+ 
+ 
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Prefer responsive carriers and check sidelined carriers before reuse."""
++
++    def __init__(self) -> None:
++        self._reset(None)
++
++    def _reset(self, pool: UpstreamPool | None) -> None:
++        self._pool = pool
++        self._health: dict[str, _CarrierHealth] = {}
++        self._request_number = 0
++        self._extra_credit = 16
++        self._next_probe = 0
++
++    def _rank(self, carrier_id: str) -> tuple[bool, int, bool, float]:
++        health = self._health[carrier_id]
++        latency = health.latency_ms
++        return (
++            bool(health.retry_at),
++            health.retry_at,
++            latency is None,
++            latency if latency is not None else 0,
++        )
++
++    def _record_send(self, carrier_id: str, response: UpstreamResponse) -> None:
++        health = self._health[carrier_id]
++        if not response.ok:
++            if response.error in RETRYABLE_ERRORS:
++                health.sideline(self._request_number)
++            return
++
++        latency = response.latency_ms
++        baseline = health.latency_ms
++        if baseline is not None and latency > max(1.35 * baseline, baseline + 15):
++            health.slow_responses += 1
++            health.healthy_sends = 0
++            health.confirmations = 0
++            if health.slow_responses >= 2:
++                health.sideline(self._request_number)
++            return
++
++        health.slow_responses = 0
++        health.latency_ms = latency if baseline is None else 0.8 * baseline + 0.2 * latency
++        if health.retry_at:
++            health.confirm()
++        else:
++            health.healthy_sends += 1
++            if health.healthy_sends >= 8:
++                health.backoff = 8
++
++    def _probe_recovery(
++        self, pool: UpstreamPool, carriers: list[str], serving_id: str, serving_latency: int
++    ) -> None:
++        if self._extra_credit < 8 or self._request_number < self._next_probe:
++            return
++
++        # Oldest due carrier first, so one faulty carrier cannot monopolize probes.
++        candidate = min(
++            (
++                cid for cid in carriers
++                if cid != serving_id and 0 < self._health[cid].retry_at <= self._request_number
++            ),
++            key=lambda cid: self._health[cid].retry_at,
++            default=None,
++        )
++        if candidate is None:
++            return
++
++        self._extra_credit -= 8
++        self._next_probe = self._request_number + 5
++        response = pool.probe(candidate)
++        health = self._health[candidate]
++        if response.ok and response.latency_ms <= serving_latency:
++            health.confirm()
++            if health.retry_at:
++                health.retry_at = self._next_probe
++        else:
++            health.sideline(self._request_number)
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
++        if pool is not self._pool:
++            self._reset(pool)
++
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
+-        resp = pool.send(primary, request)
+-        if resp.ok:
+-            return RouteResult(ok=True, carrier_id=primary)
++        self._request_number += 1
++        # Share a budget between retries and probes. Allow a burst of two
++        # extra calls, then earn one extra call per eight offered requests.
++        self._extra_credit = min(16, self._extra_credit + 1)
++        for carrier_id in carriers:
++            self._health.setdefault(carrier_id, _CarrierHealth())
++
++        carrier = min(carriers, key=self._rank)
++        response = pool.send(carrier, request)
++        self._record_send(carrier, response)
++
++        if (
++            not response.ok
++            and request.idempotent is True
++            and response.error in RETRYABLE_ERRORS
++            and self._extra_credit >= 8
++        ):
++            backup = min(
++                (cid for cid in carriers if cid != carrier and not self._health[cid].retry_at),
++                key=self._rank,
++                default=None,
++            )
++            if backup is not None:
++                self._extra_credit -= 8
++                carrier = backup
++                response = pool.send(carrier, request)
++                self._record_send(carrier, response)
++                return RouteResult(ok=response.ok, carrier_id=carrier, error=response.error)
+ 
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
+-            second = pool.send(backup, request)
+-            if second.ok:
+-                return RouteResult(ok=True, carrier_id=backup)
+-            return RouteResult(ok=False, carrier_id=backup, error=second.error)
++        if response.ok:
++            self._probe_recovery(pool, carriers, carrier, response.latency_ms)
+ 
+-        return RouteResult(ok=False, carrier_id=primary, error=resp.error)
++        return RouteResult(ok=response.ok, carrier_id=carrier, error=response.error)

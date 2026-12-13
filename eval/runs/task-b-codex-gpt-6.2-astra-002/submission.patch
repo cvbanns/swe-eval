@@ -1,0 +1,103 @@
+diff --git a/router.py b/router.py
+index b534f3b6a7aa9e6b56658d38d4c99d344b791f29..8727ee9d1629e155ee291383203299076b0e8e73 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,80 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Latency-aware routing with bounded retries and per-carrier backoff."""
+ from __future__ import annotations
+ 
++from dataclasses import dataclass
++
+ from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
+ 
+ 
++@dataclass
++class CarrierHealth:
++    latency: float | None = None
++    ready_at: int = 0
++    failures: int = 0
++    confirmations: int = 0
++    last_sample: int = 0
++
++
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    def __init__(self) -> None:
++        self._health: dict[str, CarrierHealth] = {}
++        self._round = 0
++        self._retry_credit = 10
++
++    def _priority(self, carrier: str) -> tuple[int, float]:
++        health = self._health[carrier]
++        if health.ready_at > self._round:
++            # When every circuit is open, try the earliest due for recovery.
++            return (2, health.ready_at)
++        if (health.latency is None or health.failures
++                or self._round - health.last_sample >= 64):
++            return (0, health.last_sample)
++        return (1, health.latency)
++
++    def _send(self, carrier, request, pool):
++        response = pool.send(carrier, request)
++        health = self._health[carrier]
++        health.last_sample = self._round
++        if response.ok:
++            sample = response.latency_ms
++            # React quickly to a slowdown so another carrier can take traffic.
++            if health.latency is None or sample >= health.latency or health.failures:
++                health.latency = sample
++            else:
++                health.latency = (health.latency + sample) / 2
++            if health.failures:
++                health.confirmations += 1
++                if health.confirmations >= 3:
++                    health.failures = health.confirmations = 0
++                else:
++                    health.ready_at = self._round + 3
++        elif response.error in RETRYABLE_ERRORS:
++            health.confirmations = 0
++            health.failures = min(4, health.failures + 1)
++            health.ready_at = self._round + 6 * 2 ** (health.failures - 1)
++        return response
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
+-        resp = pool.send(primary, request)
+-        if resp.ok:
+-            return RouteResult(ok=True, carrier_id=primary)
+-
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
+-            second = pool.send(backup, request)
+-            if second.ok:
+-                return RouteResult(ok=True, carrier_id=backup)
+-            return RouteResult(ok=False, carrier_id=backup, error=second.error)
++        self._round += 1
++        # Measure cooldowns in offered requests to bound trial frequency at any rate.
++        for carrier in carriers:
++            if carrier not in self._health:
++                self._health[carrier] = CarrierHealth()
++        ranked = sorted(carriers, key=self._priority)
++        carrier = ranked[0]
++        response = self._send(carrier, request, pool)
+ 
+-        return RouteResult(ok=False, carrier_id=primary, error=resp.error)
++        # One retry costs ten credits. Keep a small reserve for abrupt outages.
++        self._retry_credit = min(20, self._retry_credit + 1)
++        if (not response.ok and request.idempotent is True
++                and response.error in RETRYABLE_ERRORS and len(ranked) > 1
++                and self._health[ranked[1]].ready_at <= self._round
++                and self._retry_credit >= 10):
++            self._retry_credit -= 10
++            carrier = ranked[1]
++            response = self._send(carrier, request, pool)
++        return RouteResult(ok=response.ok, carrier_id=carrier, error=response.error)

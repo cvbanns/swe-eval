@@ -1,0 +1,170 @@
+diff --git a/router.py b/router.py
+index b534f3b6a7aa9e6b56658d38d4c99d344b791f29..53ee79df6a97d45e50c7cc60e0e14534b2079813 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,147 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Stateful failover with bounded retries and gradual carrier recovery."""
+ from __future__ import annotations
+ 
+-from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
++from dataclasses import dataclass
++
++from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool, UpstreamResponse
++
++
++@dataclass
++class _Carrier:
++    latency: float | None = None
++    baseline: float | None = None
++    slow_samples: int = 0
++    backoff: int = 0
++    retry_at_ms: int = 0
++    retry_at_request: int = 0
++    confirmations: int = 0
++    trial: bool = False
++    healthy_sends: int = 0
++
++    @property
++    def cooling_down(self) -> bool:
++        return self.retry_at_request != 0
+ 
+ 
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Route around degraded carriers and verify recovery before moving traffic."""
++
++    def __init__(self) -> None:
++        self._carriers: dict[str, _Carrier] = {}
++        self._requests = 0
++        self._next_probe = 0
++        # A small burst covers sudden outages. Refill at seven retries per hundred requests.
++        self._retry_credit = 200
++
++    def _ready(self, state: _Carrier, now_ms: int) -> bool:
++        return now_ms >= state.retry_at_ms or self._requests >= state.retry_at_request
++
++    def _cool_down(self, state: _Carrier, now_ms: int) -> None:
++        delay = 4 * 2 ** state.backoff
++        state.retry_at_ms = now_ms + delay * 100
++        state.retry_at_request = self._requests + delay
++        state.backoff = min(state.backoff + 1, 5)
++        state.confirmations = 0
++        state.trial = False
++        state.healthy_sends = 0
++        state.slow_samples = 0
++
++    def _observe(self, state: _Carrier, response: UpstreamResponse, now_ms: int) -> None:
++        if not response.ok:
++            if response.error in RETRYABLE_ERRORS:
++                self._cool_down(state, now_ms)
++            return
++
++        sample = response.latency_ms
++        baseline = state.baseline
++        if baseline is not None and sample > max(1.5 * baseline, baseline + 15):
++            state.slow_samples += 1
++            state.healthy_sends = 0
++            if state.trial or state.slow_samples >= 2:
++                self._cool_down(state, now_ms)
++                return
++        else:
++            state.slow_samples = 0
++            state.baseline = sample if baseline is None else min(sample, baseline * 0.98 + sample * 0.02)
++            state.healthy_sends += 1
++            if state.healthy_sends >= 8:
++                state.backoff = 0
++
++        if state.cooling_down:
++            # An emergency send can succeed while every carrier is degraded.
++            # Only a full-speed response should return that carrier to normal service.
++            if state.slow_samples:
++                return
++            state.retry_at_request = 0
++            state.trial = False
++            state.latency = sample
++        else:
++            state.latency = sample if state.latency is None else 0.8 * state.latency + 0.2 * sample
++
++    def _select(self, candidates: list[str]) -> str:
++        def rank(carrier_id: str) -> tuple[int, float]:
++            state = self._carriers[carrier_id]
++            if state.trial:
++                return (0, 0)
++            if state.cooling_down:
++                return (2, state.retry_at_request)
++            return (1, state.latency if state.latency is not None else float("inf"))
++
++        return min(candidates, key=rank)
++
++    def _probe(self, pool: UpstreamPool, carriers: list[str], sent: str, now_ms: int) -> None:
++        if self._requests < self._next_probe:
++            return
++        for carrier_id in carriers:
++            state = self._carriers[carrier_id]
++            if carrier_id == sent or state.trial or not state.cooling_down or not self._ready(state, now_ms):
++                continue
++            # Probe on a separate request from the trial send so capacity-limited
++            # carriers never receive both calls during recovery.
++            self._next_probe = self._requests + 25
++            response = pool.probe(carrier_id)
++            if response.ok:
++                state.confirmations += 1
++                state.trial = state.confirmations >= 2
++            else:
++                self._cool_down(state, now_ms)
++            return
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
+-        resp = pool.send(primary, request)
+-        if resp.ok:
+-            return RouteResult(ok=True, carrier_id=primary)
++        self._requests += 1
++        self._retry_credit = min(200, self._retry_credit + 7)
++        for carrier_id in carriers:
++            self._carriers.setdefault(carrier_id, _Carrier())
++
++        selected = self._select(carriers)
++        response = pool.send(selected, request)
++        self._observe(self._carriers[selected], response, now_ms)
+ 
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
+-            second = pool.send(backup, request)
+-            if second.ok:
+-                return RouteResult(ok=True, carrier_id=backup)
+-            return RouteResult(ok=False, carrier_id=backup, error=second.error)
++        if (
++            not response.ok
++            and request.idempotent is True
++            and response.error in RETRYABLE_ERRORS
++            and self._retry_credit >= 100
++        ):
++            alternatives = [
++                carrier_id for carrier_id in carriers
++                if carrier_id != selected and (
++                    not self._carriers[carrier_id].cooling_down
++                    or self._carriers[carrier_id].trial
++                    or self._ready(self._carriers[carrier_id], now_ms)
++                )
++            ]
++            if alternatives:
++                self._retry_credit -= 100
++                selected = self._select(alternatives)
++                response = pool.send(selected, request)
++                self._observe(self._carriers[selected], response, now_ms)
++                return RouteResult(ok=response.ok, carrier_id=selected, error=response.error)
+ 
+-        return RouteResult(ok=False, carrier_id=primary, error=resp.error)
++        if response.ok:
++            self._probe(pool, carriers, selected, now_ms)
++        return RouteResult(ok=response.ok, carrier_id=selected, error=response.error)

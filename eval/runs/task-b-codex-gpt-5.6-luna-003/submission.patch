@@ -1,0 +1,142 @@
+diff --git a/router.py b/router.py
+index b534f3b6a7aa9e6b56658d38d4c99d344b791f29..a0e76357394a88eaacde1592abbb666f4bcda390 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,118 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Adaptive, bounded failover routing for a changing carrier pool."""
+ from __future__ import annotations
+ 
++from dataclasses import dataclass
++
+ from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
+ 
+ 
++@dataclass
++class _CarrierState:
++    failures: int = 0
++    open_until_ms: int = 0
++    probe_due_ms: int = 0
++    latency_baseline: float | None = None
++    latency_ewma: float | None = None
++
++
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Circuit-breaking router with at most one request retry."""
++
++    _INITIAL_COOLDOWN_MS = 1_000
++    _MAX_COOLDOWN_MS = 8_000
++    _LATENCY_OPEN_MS = 1_000
++
++    def __init__(self) -> None:
++        self._states: dict[str, _CarrierState] = {}
++
++    def _state(self, carrier_id: str) -> _CarrierState:
++        return self._states.setdefault(carrier_id, _CarrierState())
++
++    def _cooldown(self, state: _CarrierState) -> int:
++        exponent = max(0, min(state.failures - 1, 3))
++        return min(self._INITIAL_COOLDOWN_MS * (2**exponent), self._MAX_COOLDOWN_MS)
++
++    def _mark_failure(self, state: _CarrierState, now_ms: int) -> None:
++        state.failures += 1
++        state.open_until_ms = now_ms + self._cooldown(state)
++        state.probe_due_ms = state.open_until_ms
++
++    def _mark_probe_success(self, state: _CarrierState) -> None:
++        state.failures = 0
++        state.open_until_ms = 0
++        state.probe_due_ms = 0
++
++    def _observe(self, carrier_id: str, latency_ms: int, now_ms: int) -> None:
++        state = self._state(carrier_id)
++        old = state.latency_ewma
++        if old is not None and latency_ms > max(100.0, old * 2.5):
++            state.open_until_ms = max(state.open_until_ms, now_ms + self._LATENCY_OPEN_MS)
++            state.probe_due_ms = state.open_until_ms
++        if state.latency_baseline is None:
++            state.latency_baseline = float(latency_ms)
++        else:
++            state.latency_baseline = min(state.latency_baseline, float(latency_ms))
++        state.latency_ewma = float(latency_ms) if old is None else (0.75 * old + 0.25 * latency_ms)
++
++    def _record(self, carrier_id: str, response, now_ms: int) -> None:
++        self._observe(carrier_id, response.latency_ms, now_ms)
++        state = self._state(carrier_id)
++        if response.ok:
++            if state.failures == 0 and state.open_until_ms <= now_ms:
++                state.open_until_ms = 0
++                state.probe_due_ms = 0
++        elif response.error in RETRYABLE_ERRORS:
++            self._mark_failure(state, now_ms)
++
++    def _available(self, carrier_id: str, now_ms: int) -> bool:
++        state = self._state(carrier_id)
++        # Once a circuit has opened, its next call must be a confirmation
++        # probe; do not turn an expired cooldown into an unverified full send.
++        return (
++            state.failures == 0
++            and state.open_until_ms <= now_ms
++            and state.probe_due_ms == 0
++        )
++
++    def _pick(self, carriers: list[str], now_ms: int) -> str:
++        for carrier_id in carriers:
++            if self._available(carrier_id, now_ms):
++                return carrier_id
++        return min(carriers, key=lambda c: self._state(c).open_until_ms)
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+-        carriers = pool.carrier_ids()
++        carriers = list(pool.carrier_ids())
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+         primary = carriers[0]
+-        resp = pool.send(primary, request)
+-        if resp.ok:
+-            return RouteResult(ok=True, carrier_id=primary)
+-
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
+-            second = pool.send(backup, request)
+-            if second.ok:
+-                return RouteResult(ok=True, carrier_id=backup)
+-            return RouteResult(ok=False, carrier_id=backup, error=second.error)
+-
+-        return RouteResult(ok=False, carrier_id=primary, error=resp.error)
++        active = set(carriers)
++        self._states = {cid: state for cid, state in self._states.items() if cid in active}
++        chosen = self._pick(carriers, now_ms)
++
++        # Probe a failed primary only while traffic is using a backup. Probes
++        # are bounded by the circuit's exponential confirmation schedule.
++        if request.idempotent and chosen != primary:
++            primary_state = self._state(primary)
++            if primary_state.open_until_ms <= now_ms and primary_state.probe_due_ms <= now_ms:
++                probe = pool.probe(primary)
++                self._record(primary, probe, now_ms)
++                if probe.ok:
++                    self._mark_probe_success(primary_state)
++                    chosen = primary
++
++        first = pool.send(chosen, request)
++        self._record(chosen, first, now_ms)
++        if first.ok:
++            return RouteResult(ok=True, carrier_id=chosen)
++
++        if not request.idempotent or first.error not in RETRYABLE_ERRORS:
++            return RouteResult(ok=False, carrier_id=chosen, error=first.error)
++
++        alternatives = [cid for cid in carriers if cid != chosen and self._available(cid, now_ms)]
++        if not alternatives:
++            return RouteResult(ok=False, carrier_id=chosen, error=first.error)
++        backup = alternatives[0]
++        second = pool.send(backup, request)
++        self._record(backup, second, now_ms)
++        return RouteResult(ok=second.ok, carrier_id=backup, error=None if second.ok else second.error)
