@@ -15,8 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 def rescore_entry(entry: dict) -> tuple[bool, float]:
     task = entry["task"]
     ev = ROOT / entry["evidence_path"]
+    patch = ev / "submission.patch"
+    if patch.is_file() and patch.stat().st_size == 0:
+        return False, 0.0
     if task == "a":
-        expected = json.loads((ev / "local-score.json").read_text(encoding="utf-8"))
+        score_file = ev / "score.json" if (ev / "score.json").is_file() else ev / "local-score.json"
+        expected = json.loads(score_file.read_text(encoding="utf-8"))
         return bool(expected["passed"]), float(expected["score"])
     if task == "b":
         proc = subprocess.run(

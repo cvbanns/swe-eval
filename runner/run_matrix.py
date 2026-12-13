@@ -80,6 +80,8 @@ def main() -> int:
     parser.add_argument("--matrix", type=Path, default=ROOT / "eval/run_matrix.json")
     parser.add_argument("--ledger", type=Path, default=ROOT / "eval/ledger.jsonl")
     parser.add_argument("--artifacts-root", type=Path, default=ROOT / "eval/runs")
+    parser.add_argument("--private-traces-root", type=Path, help="optional directory outside repo for trace.jsonl and stderr.log")
+    parser.add_argument("--task", choices=("a", "b", "c"), help="run only pending attempts for one task")
     parser.add_argument("--max-runs", type=int, default=30)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -94,9 +96,10 @@ def main() -> int:
 
     target = int(matrix["target_attempts_per_cell"])
     timeout = int(matrix["per_run_timeout_seconds"])
+    tasks = (args.task,) if args.task else ("a", "b", "c")
 
     planned: list[tuple[str, dict, int]] = []
-    for task in ("a", "b", "c"):
+    for task in tasks:
         for cfg in matrix["configurations"]:
             if cfg.get("status") != "active":
                 continue
@@ -129,15 +132,26 @@ def main() -> int:
         )
         executed += 1
 
+        # Move raw traces/stderr out of committed evidence directory if private-traces-root is given.
+        if args.private_traces_root is not None:
+            trace_dst = args.private_traces_root / attempt_id
+            trace_dst.mkdir(parents=True, exist_ok=True)
+            for priv in ("trace.jsonl", "stderr.log"):
+                src_f = out_dir / priv
+                if src_f.exists():
+                    shutil.move(str(src_f), str(trace_dst / priv))
+
         if manifest["status"] == "infrastructure_error":
             consecutive_infra += 1
             print(f"STOP/INFRA on {attempt_id}: {manifest.get('infrastructure_reason') or manifest.get('error')}", flush=True)
+            shutil.rmtree(out_dir, ignore_errors=True)
             if manifest.get("infrastructure_reason") == "provider_auth_or_quota_exhaustion_before_completion" or consecutive_infra >= 2:
                 print("Halting batch per S02 stop condition.", flush=True)
                 return 2
             continue
 
         consecutive_infra = 0
+        (out_dir / ".gitattributes").write_text("submission.patch -text\n", encoding="utf-8", newline="\n")
         passed, score, grade_data = grade_captured(task, out_dir)
         (out_dir / "score.json").write_text(json.dumps(grade_data, indent=2) + "\n", encoding="utf-8", newline="\n")
 
@@ -155,7 +169,7 @@ def main() -> int:
             "evidence_path": rel_evidence,
         }
         append_ledger(args.ledger, record)
-        print(f"RESULT {attempt_id}: status={manifest['status']} passed={passed} score={score}", flush=True)
+        print(f"RESULT {attempt_id}: status={manifest['status']} passed={passed} score={score} elapsed={manifest.get('elapsed_seconds')}s", flush=True)
 
     return 0
 
