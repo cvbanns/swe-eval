@@ -1,0 +1,55 @@
+diff --git a/router.py b/router.py
+index b534f3b..11c6003 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,40 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Decoy: trips circuit breakers cleanly but never probes or recovers."""
+ from __future__ import annotations
+ 
+ from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
+ 
+ 
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Permanently blacklists any carrier after a retryable failure."""
++
++    def __init__(self) -> None:
++        self._dead: set[str] = set()
++        self._ewma: dict[str, float] = {}
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
++        healthy = [c for c in carriers if c not in self._dead]
++        ranked = sorted(healthy, key=lambda c: (self._ewma.get(c, 35.0), carriers.index(c))) if healthy else list(carriers)
++
++        primary = ranked[0]
+         resp = pool.send(primary, request)
+         if resp.ok:
++            self._ewma[primary] = 0.7 * self._ewma.get(primary, float(resp.latency_ms)) + 0.3 * resp.latency_ms
+             return RouteResult(ok=True, carrier_id=primary)
++        if resp.error == "4xx":
++            return RouteResult(ok=False, carrier_id=primary, error="4xx")
+ 
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
++        self._dead.add(primary)
++        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(ranked) > 1:
++            backup = ranked[1]
+             second = pool.send(backup, request)
+             if second.ok:
++                self._ewma[backup] = 0.7 * self._ewma.get(backup, float(second.latency_ms)) + 0.3 * second.latency_ms
+                 return RouteResult(ok=True, carrier_id=backup)
++            if second.error != "4xx":
++                self._dead.add(backup)
+             return RouteResult(ok=False, carrier_id=backup, error=second.error)
+-
+         return RouteResult(ok=False, carrier_id=primary, error=resp.error)

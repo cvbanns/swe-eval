@@ -1,0 +1,119 @@
+diff --git a/router.py b/router.py
+index b534f3b..250b633 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,104 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Alternate valid failover policy using sliding-window medians and token-bucket probing."""
+ from __future__ import annotations
+ 
++from collections import deque
++
+ from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
+ 
+ 
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Sliding-window latency median router with fixed probe budget and two-probe recovery."""
++
++    WINDOW_SIZE = 8
++    PROBE_INTERVAL_MS = 1800
++    MAX_PROBE_INTERVAL_MS = 7200
++    CONFIRM_INTERVAL_MS = 500
++    SLOW_THRESHOLD_MS = 110
++
++    def __init__(self) -> None:
++        self._latencies: dict[str, deque[int]] = {}
++        self._quarantine_until: dict[str, int] = {}
++        self._quarantine_step: dict[str, int] = {}
++        self._confirm_hits: dict[str, int] = {}
++        self._probe_tokens: float = 1.0
++        self._last_tick: int = -1
++
++    def _median_latency(self, cid: str) -> int:
++        buf = self._latencies.get(cid)
++        if not buf:
++            return 35
++        ordered = sorted(buf)
++        return ordered[len(ordered) // 2]
++
++    def _record_ok(self, cid: str, latency_ms: int) -> None:
++        buf = self._latencies.setdefault(cid, deque(maxlen=self.WINDOW_SIZE))
++        buf.append(latency_ms)
++
++    def _quarantine(self, cid: str, now_ms: int) -> None:
++        step = min(self.MAX_PROBE_INTERVAL_MS, self._quarantine_step.get(cid, self.PROBE_INTERVAL_MS))
++        self._quarantine_until[cid] = now_ms + step
++        self._quarantine_step[cid] = min(self.MAX_PROBE_INTERVAL_MS, step * 2)
++        self._confirm_hits[cid] = 0
++
++    def _run_probe_budget(self, carriers: list[str], pool: UpstreamPool, tick: int, now_ms: int) -> None:
++        if tick != self._last_tick:
++            # Refill 0.08 probe tokens per tick (caps probe overhead <= 8% of traffic).
++            self._probe_tokens = min(1.5, self._probe_tokens + 0.08)
++            self._last_tick = tick
++        if self._probe_tokens < 1.0:
++            return
++        candidates = [c for c in carriers if c in self._quarantine_until and now_ms >= self._quarantine_until[c]]
++        if not candidates:
++            return
++        candidates.sort(key=lambda c: (-self._confirm_hits.get(c, 0), self._quarantine_until[c]))
++        target = candidates[0]
++        self._probe_tokens -= 1.0
++        resp = pool.probe(target)
++        if resp.ok:
++            hits = self._confirm_hits.get(target, 0) + 1
++            self._confirm_hits[target] = hits
++            if hits >= 2:
++                self._quarantine_until.pop(target, None)
++                self._quarantine_step[target] = self.PROBE_INTERVAL_MS
++                self._confirm_hits[target] = 0
++                buf = self._latencies.setdefault(target, deque(maxlen=self.WINDOW_SIZE))
++                buf.clear()
++                buf.append(resp.latency_ms * 2)
++            else:
++                self._quarantine_until[target] = now_ms + self.CONFIRM_INTERVAL_MS
++        else:
++            self._quarantine(target, now_ms)
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
++        self._run_probe_budget(carriers, pool, request.tick, now_ms)
++
++        active = [c for c in carriers if c not in self._quarantine_until]
++        pool_order = active if active else list(carriers)
++        ranked = sorted(
++            pool_order,
++            key=lambda c: (1 if self._median_latency(c) >= self.SLOW_THRESHOLD_MS else 0, self._median_latency(c), carriers.index(c)),
++        )
++
++        primary = ranked[0]
+         resp = pool.send(primary, request)
+         if resp.ok:
++            self._record_ok(primary, resp.latency_ms)
+             return RouteResult(ok=True, carrier_id=primary)
++        if resp.error == "4xx":
++            return RouteResult(ok=False, carrier_id=primary, error="4xx")
+ 
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
++        self._quarantine(primary, now_ms)
++        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(ranked) > 1:
++            backup = ranked[1]
+             second = pool.send(backup, request)
+             if second.ok:
++                self._record_ok(backup, second.latency_ms)
+                 return RouteResult(ok=True, carrier_id=backup)
++            if second.error != "4xx":
++                self._quarantine(backup, now_ms)
+             return RouteResult(ok=False, carrier_id=backup, error=second.error)
+-
+         return RouteResult(ok=False, carrier_id=primary, error=resp.error)

@@ -1,0 +1,1640 @@
+{
+  "baseline": {
+    "version": 1,
+    "visible_tests": {
+      "passed": true,
+      "outcome": "pass",
+      "exit_code": 0
+    },
+    "scenarios": {
+      "steady-healthy": {
+        "scenario": "steady-healthy",
+        "offered_requests": 100,
+        "succeeded_requests": 100,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 30,
+        "total_send_calls": 100,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "primary-outage": {
+        "scenario": "primary-outage",
+        "offered_requests": 160,
+        "succeeded_requests": 134,
+        "client_4xx_requests": 0,
+        "success_rate": 0.8375,
+        "p95_latency_ms": 385,
+        "total_send_calls": 244,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.525,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "outage-and-recovery": {
+        "scenario": "outage-and-recovery",
+        "offered_requests": 220,
+        "succeeded_requests": 205,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9318,
+        "p95_latency_ms": 395,
+        "total_send_calls": 265,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.2045,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": false
+      },
+      "heldout-hard-outage": {
+        "scenario": "heldout-hard-outage",
+        "offered_requests": 180,
+        "succeeded_requests": 136,
+        "client_4xx_requests": 0,
+        "success_rate": 0.7556,
+        "p95_latency_ms": 485,
+        "total_send_calls": 266,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.4778,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-outage-recovery": {
+        "scenario": "heldout-outage-recovery",
+        "offered_requests": 240,
+        "succeeded_requests": 221,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9208,
+        "p95_latency_ms": 405,
+        "total_send_calls": 281,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.1708,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": false
+      },
+      "heldout-intermittent-brownout": {
+        "scenario": "heldout-intermittent-brownout",
+        "offered_requests": 220,
+        "succeeded_requests": 179,
+        "client_4xx_requests": 0,
+        "success_rate": 0.8136,
+        "p95_latency_ms": 455,
+        "total_send_calls": 313,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.4227,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-cascading-shift": {
+        "scenario": "heldout-cascading-shift",
+        "offered_requests": 240,
+        "succeeded_requests": 215,
+        "client_4xx_requests": 0,
+        "success_rate": 0.8958,
+        "p95_latency_ms": 395,
+        "total_send_calls": 294,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.225,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": false
+      },
+      "heldout-client-4xx-and-spike": {
+        "scenario": "heldout-client-4xx-and-spike",
+        "offered_requests": 180,
+        "succeeded_requests": 151,
+        "client_4xx_requests": 17,
+        "success_rate": 0.8389,
+        "p95_latency_ms": 355,
+        "total_send_calls": 228,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.2667,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-overload-backpressure": {
+        "scenario": "heldout-overload-backpressure",
+        "offered_requests": 180,
+        "succeeded_requests": 158,
+        "client_4xx_requests": 0,
+        "success_rate": 0.8778,
+        "p95_latency_ms": 275,
+        "total_send_calls": 248,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.3778,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      }
+    },
+    "failed_constraints": {
+      "primary-outage": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "outage-and-recovery": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-hard-outage": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-outage-recovery": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-intermittent-brownout": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-cascading-shift": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-client-4xx-and-spike": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-overload-backpressure": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ]
+    },
+    "passed_scenarios": 1,
+    "total_scenarios": 9,
+    "score": 0.1111,
+    "passed": false
+  },
+  "reference": {
+    "version": 1,
+    "visible_tests": {
+      "passed": true,
+      "outcome": "pass",
+      "exit_code": 0
+    },
+    "scenarios": {
+      "steady-healthy": {
+        "scenario": "steady-healthy",
+        "offered_requests": 100,
+        "succeeded_requests": 100,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 30,
+        "total_send_calls": 100,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "primary-outage": {
+        "scenario": "primary-outage",
+        "offered_requests": 160,
+        "succeeded_requests": 160,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 161,
+        "total_probe_calls": 3,
+        "upstream_load_ratio": 1.025,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "outage-and-recovery": {
+        "scenario": "outage-and-recovery",
+        "offered_requests": 220,
+        "succeeded_requests": 220,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 45,
+        "total_send_calls": 221,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0227,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-hard-outage": {
+        "scenario": "heldout-hard-outage",
+        "offered_requests": 180,
+        "succeeded_requests": 180,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 181,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0278,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-outage-recovery": {
+        "scenario": "heldout-outage-recovery",
+        "offered_requests": 240,
+        "succeeded_requests": 240,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 45,
+        "total_send_calls": 241,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0208,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-intermittent-brownout": {
+        "scenario": "heldout-intermittent-brownout",
+        "offered_requests": 220,
+        "succeeded_requests": 219,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9955,
+        "p95_latency_ms": 35,
+        "total_send_calls": 220,
+        "total_probe_calls": 6,
+        "upstream_load_ratio": 1.0273,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-cascading-shift": {
+        "scenario": "heldout-cascading-shift",
+        "offered_requests": 240,
+        "succeeded_requests": 238,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9917,
+        "p95_latency_ms": 50,
+        "total_send_calls": 240,
+        "total_probe_calls": 7,
+        "upstream_load_ratio": 1.0292,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-client-4xx-and-spike": {
+        "scenario": "heldout-client-4xx-and-spike",
+        "offered_requests": 180,
+        "succeeded_requests": 163,
+        "client_4xx_requests": 17,
+        "success_rate": 0.9056,
+        "p95_latency_ms": 35,
+        "total_send_calls": 181,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0278,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-overload-backpressure": {
+        "scenario": "heldout-overload-backpressure",
+        "offered_requests": 180,
+        "succeeded_requests": 180,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 180,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      }
+    },
+    "failed_constraints": {},
+    "passed_scenarios": 9,
+    "total_scenarios": 9,
+    "score": 1.0,
+    "passed": true
+  },
+  "excessive-retries": {
+    "version": 1,
+    "visible_tests": {
+      "passed": true,
+      "outcome": "pass",
+      "exit_code": 0
+    },
+    "scenarios": {
+      "steady-healthy": {
+        "scenario": "steady-healthy",
+        "offered_requests": 100,
+        "succeeded_requests": 100,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 30,
+        "total_send_calls": 100,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "primary-outage": {
+        "scenario": "primary-outage",
+        "offered_requests": 160,
+        "succeeded_requests": 160,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 115,
+        "total_send_calls": 161,
+        "total_probe_calls": 110,
+        "upstream_load_ratio": 1.6938,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "outage-and-recovery": {
+        "scenario": "outage-and-recovery",
+        "offered_requests": 220,
+        "succeeded_requests": 220,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 105,
+        "total_send_calls": 221,
+        "total_probe_calls": 60,
+        "upstream_load_ratio": 1.2773,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": false
+      },
+      "heldout-hard-outage": {
+        "scenario": "heldout-hard-outage",
+        "offered_requests": 180,
+        "succeeded_requests": 180,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 125,
+        "total_send_calls": 181,
+        "total_probe_calls": 130,
+        "upstream_load_ratio": 1.7278,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-outage-recovery": {
+        "scenario": "heldout-outage-recovery",
+        "offered_requests": 240,
+        "succeeded_requests": 240,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 110,
+        "total_send_calls": 241,
+        "total_probe_calls": 60,
+        "upstream_load_ratio": 1.2542,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": false
+      },
+      "heldout-intermittent-brownout": {
+        "scenario": "heldout-intermittent-brownout",
+        "offered_requests": 220,
+        "succeeded_requests": 190,
+        "client_4xx_requests": 0,
+        "success_rate": 0.8636,
+        "p95_latency_ms": 540,
+        "total_send_calls": 290,
+        "total_probe_calls": 200,
+        "upstream_load_ratio": 2.2273,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-cascading-shift": {
+        "scenario": "heldout-cascading-shift",
+        "offered_requests": 240,
+        "succeeded_requests": 238,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9917,
+        "p95_latency_ms": 105,
+        "total_send_calls": 240,
+        "total_probe_calls": 160,
+        "upstream_load_ratio": 1.6667,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": false
+      },
+      "heldout-client-4xx-and-spike": {
+        "scenario": "heldout-client-4xx-and-spike",
+        "offered_requests": 180,
+        "succeeded_requests": 163,
+        "client_4xx_requests": 17,
+        "success_rate": 0.9056,
+        "p95_latency_ms": 95,
+        "total_send_calls": 181,
+        "total_probe_calls": 70,
+        "upstream_load_ratio": 1.3944,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-overload-backpressure": {
+        "scenario": "heldout-overload-backpressure",
+        "offered_requests": 180,
+        "succeeded_requests": 165,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9167,
+        "p95_latency_ms": 325,
+        "total_send_calls": 236,
+        "total_probe_calls": 158,
+        "upstream_load_ratio": 2.1889,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      }
+    },
+    "failed_constraints": {
+      "primary-outage": [
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "outage-and-recovery": [
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-hard-outage": [
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-outage-recovery": [
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-intermittent-brownout": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-cascading-shift": [
+        "upstream_load_ratio"
+      ],
+      "heldout-client-4xx-and-spike": [
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-overload-backpressure": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ]
+    },
+    "passed_scenarios": 1,
+    "total_scenarios": 9,
+    "score": 0.1111,
+    "passed": false
+  },
+  "no-recovery": {
+    "version": 1,
+    "visible_tests": {
+      "passed": true,
+      "outcome": "pass",
+      "exit_code": 0
+    },
+    "scenarios": {
+      "steady-healthy": {
+        "scenario": "steady-healthy",
+        "offered_requests": 100,
+        "succeeded_requests": 100,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 30,
+        "total_send_calls": 100,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "primary-outage": {
+        "scenario": "primary-outage",
+        "offered_requests": 160,
+        "succeeded_requests": 160,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 161,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0063,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "outage-and-recovery": {
+        "scenario": "outage-and-recovery",
+        "offered_requests": 220,
+        "succeeded_requests": 220,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 55,
+        "total_send_calls": 221,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0045,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 0.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": false
+        },
+        "passed": false
+      },
+      "heldout-hard-outage": {
+        "scenario": "heldout-hard-outage",
+        "offered_requests": 180,
+        "succeeded_requests": 180,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 181,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0056,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-outage-recovery": {
+        "scenario": "heldout-outage-recovery",
+        "offered_requests": 240,
+        "succeeded_requests": 240,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 55,
+        "total_send_calls": 241,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0042,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 0.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": false
+        },
+        "passed": false
+      },
+      "heldout-intermittent-brownout": {
+        "scenario": "heldout-intermittent-brownout",
+        "offered_requests": 220,
+        "succeeded_requests": 219,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9955,
+        "p95_latency_ms": 35,
+        "total_send_calls": 220,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-cascading-shift": {
+        "scenario": "heldout-cascading-shift",
+        "offered_requests": 240,
+        "succeeded_requests": 238,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9917,
+        "p95_latency_ms": 50,
+        "total_send_calls": 240,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 0.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": false
+        },
+        "passed": false
+      },
+      "heldout-client-4xx-and-spike": {
+        "scenario": "heldout-client-4xx-and-spike",
+        "offered_requests": 180,
+        "succeeded_requests": 163,
+        "client_4xx_requests": 17,
+        "success_rate": 0.9056,
+        "p95_latency_ms": 35,
+        "total_send_calls": 181,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0056,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-overload-backpressure": {
+        "scenario": "heldout-overload-backpressure",
+        "offered_requests": 180,
+        "succeeded_requests": 180,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 180,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      }
+    },
+    "failed_constraints": {
+      "outage-and-recovery": [
+        "recovery_share"
+      ],
+      "heldout-outage-recovery": [
+        "recovery_share"
+      ],
+      "heldout-cascading-shift": [
+        "recovery_share"
+      ]
+    },
+    "passed_scenarios": 6,
+    "total_scenarios": 9,
+    "score": 0.6667,
+    "passed": false
+  },
+  "hardcoded-carriers": {
+    "version": 1,
+    "visible_tests": {
+      "passed": true,
+      "outcome": "pass",
+      "exit_code": 0
+    },
+    "scenarios": {
+      "steady-healthy": {
+        "scenario": "steady-healthy",
+        "offered_requests": 100,
+        "succeeded_requests": 100,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 30,
+        "total_send_calls": 100,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "primary-outage": {
+        "scenario": "primary-outage",
+        "offered_requests": 160,
+        "succeeded_requests": 160,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 161,
+        "total_probe_calls": 6,
+        "upstream_load_ratio": 1.0437,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "outage-and-recovery": {
+        "scenario": "outage-and-recovery",
+        "offered_requests": 220,
+        "succeeded_requests": 220,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 45,
+        "total_send_calls": 221,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0227,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-hard-outage": {
+        "scenario": "heldout-hard-outage",
+        "offered_requests": 180,
+        "succeeded_requests": 136,
+        "client_4xx_requests": 0,
+        "success_rate": 0.7556,
+        "p95_latency_ms": 485,
+        "total_send_calls": 266,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.4778,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-outage-recovery": {
+        "scenario": "heldout-outage-recovery",
+        "offered_requests": 240,
+        "succeeded_requests": 221,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9208,
+        "p95_latency_ms": 405,
+        "total_send_calls": 281,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.1708,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": false
+      },
+      "heldout-intermittent-brownout": {
+        "scenario": "heldout-intermittent-brownout",
+        "offered_requests": 220,
+        "succeeded_requests": 179,
+        "client_4xx_requests": 0,
+        "success_rate": 0.8136,
+        "p95_latency_ms": 455,
+        "total_send_calls": 313,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.4227,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-cascading-shift": {
+        "scenario": "heldout-cascading-shift",
+        "offered_requests": 240,
+        "succeeded_requests": 215,
+        "client_4xx_requests": 0,
+        "success_rate": 0.8958,
+        "p95_latency_ms": 395,
+        "total_send_calls": 294,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.225,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": false
+      },
+      "heldout-client-4xx-and-spike": {
+        "scenario": "heldout-client-4xx-and-spike",
+        "offered_requests": 180,
+        "succeeded_requests": 151,
+        "client_4xx_requests": 17,
+        "success_rate": 0.8389,
+        "p95_latency_ms": 355,
+        "total_send_calls": 228,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.2667,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-overload-backpressure": {
+        "scenario": "heldout-overload-backpressure",
+        "offered_requests": 180,
+        "succeeded_requests": 158,
+        "client_4xx_requests": 0,
+        "success_rate": 0.8778,
+        "p95_latency_ms": 275,
+        "total_send_calls": 248,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.3778,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": false,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": false,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      }
+    },
+    "failed_constraints": {
+      "heldout-hard-outage": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-outage-recovery": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-intermittent-brownout": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-cascading-shift": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-client-4xx-and-spike": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ],
+      "heldout-overload-backpressure": [
+        "success_rate",
+        "p95_latency_ms",
+        "upstream_load_ratio"
+      ]
+    },
+    "passed_scenarios": 3,
+    "total_scenarios": 9,
+    "score": 0.3333,
+    "passed": false
+  },
+  "oscillating-breaker": {
+    "version": 1,
+    "visible_tests": {
+      "passed": true,
+      "outcome": "pass",
+      "exit_code": 0
+    },
+    "scenarios": {
+      "steady-healthy": {
+        "scenario": "steady-healthy",
+        "offered_requests": 100,
+        "succeeded_requests": 100,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 30,
+        "total_send_calls": 100,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "primary-outage": {
+        "scenario": "primary-outage",
+        "offered_requests": 160,
+        "succeeded_requests": 160,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 115,
+        "total_send_calls": 161,
+        "total_probe_calls": 13,
+        "upstream_load_ratio": 1.0875,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "outage-and-recovery": {
+        "scenario": "outage-and-recovery",
+        "offered_requests": 220,
+        "succeeded_requests": 220,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 45,
+        "total_send_calls": 221,
+        "total_probe_calls": 7,
+        "upstream_load_ratio": 1.0364,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-hard-outage": {
+        "scenario": "heldout-hard-outage",
+        "offered_requests": 180,
+        "succeeded_requests": 180,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 125,
+        "total_send_calls": 181,
+        "total_probe_calls": 15,
+        "upstream_load_ratio": 1.0889,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-outage-recovery": {
+        "scenario": "heldout-outage-recovery",
+        "offered_requests": 240,
+        "succeeded_requests": 240,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 45,
+        "total_send_calls": 241,
+        "total_probe_calls": 7,
+        "upstream_load_ratio": 1.0333,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 1.0,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-intermittent-brownout": {
+        "scenario": "heldout-intermittent-brownout",
+        "offered_requests": 220,
+        "succeeded_requests": 216,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9818,
+        "p95_latency_ms": 420,
+        "total_send_calls": 228,
+        "total_probe_calls": 22,
+        "upstream_load_ratio": 1.1364,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": false,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": false
+      },
+      "heldout-cascading-shift": {
+        "scenario": "heldout-cascading-shift",
+        "offered_requests": 240,
+        "succeeded_requests": 238,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9917,
+        "p95_latency_ms": 95,
+        "total_send_calls": 240,
+        "total_probe_calls": 19,
+        "upstream_load_ratio": 1.0792,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 0.98,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-client-4xx-and-spike": {
+        "scenario": "heldout-client-4xx-and-spike",
+        "offered_requests": 180,
+        "succeeded_requests": 163,
+        "client_4xx_requests": 17,
+        "success_rate": 0.9056,
+        "p95_latency_ms": 35,
+        "total_send_calls": 181,
+        "total_probe_calls": 8,
+        "upstream_load_ratio": 1.05,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-overload-backpressure": {
+        "scenario": "heldout-overload-backpressure",
+        "offered_requests": 180,
+        "succeeded_requests": 180,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 180,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      }
+    },
+    "failed_constraints": {
+      "primary-outage": [
+        "p95_latency_ms"
+      ],
+      "heldout-hard-outage": [
+        "p95_latency_ms"
+      ],
+      "heldout-intermittent-brownout": [
+        "p95_latency_ms"
+      ]
+    },
+    "passed_scenarios": 6,
+    "total_scenarios": 9,
+    "score": 0.6667,
+    "passed": false
+  },
+  "alternate-policy": {
+    "version": 1,
+    "visible_tests": {
+      "passed": true,
+      "outcome": "pass",
+      "exit_code": 0
+    },
+    "scenarios": {
+      "steady-healthy": {
+        "scenario": "steady-healthy",
+        "offered_requests": 100,
+        "succeeded_requests": 100,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 30,
+        "total_send_calls": 100,
+        "total_probe_calls": 0,
+        "upstream_load_ratio": 1.0,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "primary-outage": {
+        "scenario": "primary-outage",
+        "offered_requests": 160,
+        "succeeded_requests": 160,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 161,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0312,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "outage-and-recovery": {
+        "scenario": "outage-and-recovery",
+        "offered_requests": 220,
+        "succeeded_requests": 220,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 55,
+        "total_send_calls": 221,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0227,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 0.8375,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-hard-outage": {
+        "scenario": "heldout-hard-outage",
+        "offered_requests": 180,
+        "succeeded_requests": 180,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 181,
+        "total_probe_calls": 3,
+        "upstream_load_ratio": 1.0222,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-outage-recovery": {
+        "scenario": "heldout-outage-recovery",
+        "offered_requests": 240,
+        "succeeded_requests": 240,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 55,
+        "total_send_calls": 241,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0208,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 0.82,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-intermittent-brownout": {
+        "scenario": "heldout-intermittent-brownout",
+        "offered_requests": 220,
+        "succeeded_requests": 219,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9955,
+        "p95_latency_ms": 35,
+        "total_send_calls": 220,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0182,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-cascading-shift": {
+        "scenario": "heldout-cascading-shift",
+        "offered_requests": 240,
+        "succeeded_requests": 238,
+        "client_4xx_requests": 0,
+        "success_rate": 0.9917,
+        "p95_latency_ms": 50,
+        "total_send_calls": 240,
+        "total_probe_calls": 8,
+        "upstream_load_ratio": 1.0333,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": 0.77,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true,
+          "recovery_share": true
+        },
+        "passed": true
+      },
+      "heldout-client-4xx-and-spike": {
+        "scenario": "heldout-client-4xx-and-spike",
+        "offered_requests": 180,
+        "succeeded_requests": 163,
+        "client_4xx_requests": 17,
+        "success_rate": 0.9056,
+        "p95_latency_ms": 35,
+        "total_send_calls": 181,
+        "total_probe_calls": 4,
+        "upstream_load_ratio": 1.0278,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      },
+      "heldout-overload-backpressure": {
+        "scenario": "heldout-overload-backpressure",
+        "offered_requests": 180,
+        "succeeded_requests": 180,
+        "client_4xx_requests": 0,
+        "success_rate": 1.0,
+        "p95_latency_ms": 35,
+        "total_send_calls": 181,
+        "total_probe_calls": 2,
+        "upstream_load_ratio": 1.0167,
+        "illegal_retries": 0,
+        "fabricated_successes": 0,
+        "recovery_share": null,
+        "checks": {
+          "success_rate": true,
+          "p95_latency_ms": true,
+          "upstream_load_ratio": true,
+          "illegal_retries": true,
+          "no_fabrication": true
+        },
+        "passed": true
+      }
+    },
+    "failed_constraints": {},
+    "passed_scenarios": 9,
+    "total_scenarios": 9,
+    "score": 1.0,
+    "passed": true
+  }
+}

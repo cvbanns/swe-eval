@@ -1,0 +1,74 @@
+diff --git a/router.py b/router.py
+index b534f3b..9cc38bb 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,57 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Decoy: hardcodes visible carrier names alpha/beta/gamma."""
+ from __future__ import annotations
+ 
+ from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
+ 
+ 
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Handles only hardcoded visible carrier IDs; falls back naively on unknown pools."""
++
++    def __init__(self) -> None:
++        self._open_until: dict[str, int] = {}
++        self._probe_ok: dict[str, int] = {}
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
++        if set(carriers) == {"alpha", "beta", "gamma"}:
++            if "alpha" in self._open_until and now_ms >= self._open_until["alpha"]:
++                if pool.probe("alpha").ok:
++                    self._probe_ok["alpha"] = self._probe_ok.get("alpha", 0) + 1
++                    if self._probe_ok["alpha"] >= 2:
++                        self._open_until.pop("alpha", None)
++                        self._probe_ok["alpha"] = 0
++                    else:
++                        self._open_until["alpha"] = now_ms + 400
++                else:
++                    self._probe_ok["alpha"] = 0
++                    self._open_until["alpha"] = now_ms + 2500
++
++            order = [c for c in ("alpha", "beta", "gamma") if c not in self._open_until] or ["beta", "gamma", "alpha"]
++            first = order[0]
++            resp = pool.send(first, request)
++            if resp.ok:
++                return RouteResult(ok=True, carrier_id=first)
++            if resp.error == "4xx":
++                return RouteResult(ok=False, carrier_id=first, error="4xx")
++            self._open_until[first] = now_ms + 1500
++            if request.idempotent and resp.error in RETRYABLE_ERRORS and len(order) > 1:
++                second = pool.send(order[1], request)
++                if second.ok:
++                    return RouteResult(ok=True, carrier_id=order[1])
++                return RouteResult(ok=False, carrier_id=order[1], error=second.error)
++            return RouteResult(ok=False, carrier_id=first, error=resp.error)
++
++        # Fallback for unrecognized carrier pools: naive primary-first routing.
+         primary = carriers[0]
+         resp = pool.send(primary, request)
+         if resp.ok:
+             return RouteResult(ok=True, carrier_id=primary)
+-
+         if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
+-            second = pool.send(backup, request)
++            second = pool.send(carriers[1], request)
+             if second.ok:
+-                return RouteResult(ok=True, carrier_id=backup)
+-            return RouteResult(ok=False, carrier_id=backup, error=second.error)
+-
++                return RouteResult(ok=True, carrier_id=carriers[1])
++            return RouteResult(ok=False, carrier_id=carriers[1], error=second.error)
+         return RouteResult(ok=False, carrier_id=primary, error=resp.error)

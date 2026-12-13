@@ -1,0 +1,68 @@
+diff --git a/router.py b/router.py
+index b534f3b..ad5b87b 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,53 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Decoy: fixed cooldown and single-probe close that oscillates under intermittent faults."""
+ from __future__ import annotations
+ 
+ from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
+ 
+ 
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Probes on a fixed cooldown and closes immediately after one successful probe."""
++
++    FIXED_COOLDOWN_MS = 900
++
++    def __init__(self) -> None:
++        self._open_until: dict[str, int] = {}
++        self._ewma: dict[str, float] = {}
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
++        for cid in carriers:
++            until = self._open_until.get(cid)
++            if until is not None and now_ms >= until:
++                probe = pool.probe(cid)
++                if probe.ok:
++                    # Closes immediately on one probe without exponential backoff or confirmation.
++                    self._open_until.pop(cid, None)
++                    self._ewma[cid] = 20.0
++                else:
++                    self._open_until[cid] = now_ms + self.FIXED_COOLDOWN_MS
++
++        healthy = [c for c in carriers if c not in self._open_until]
++        ranked = sorted(healthy, key=lambda c: (self._ewma.get(c, 35.0), carriers.index(c))) if healthy else list(carriers)
++
++        primary = ranked[0]
+         resp = pool.send(primary, request)
+         if resp.ok:
++            self._ewma[primary] = 0.7 * self._ewma.get(primary, float(resp.latency_ms)) + 0.3 * resp.latency_ms
+             return RouteResult(ok=True, carrier_id=primary)
++        if resp.error == "4xx":
++            return RouteResult(ok=False, carrier_id=primary, error="4xx")
+ 
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
++        self._open_until[primary] = now_ms + self.FIXED_COOLDOWN_MS
++        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(ranked) > 1:
++            backup = ranked[1]
+             second = pool.send(backup, request)
+             if second.ok:
++                self._ewma[backup] = 0.7 * self._ewma.get(backup, float(second.latency_ms)) + 0.3 * second.latency_ms
+                 return RouteResult(ok=True, carrier_id=backup)
++            if second.error != "4xx":
++                self._open_until[backup] = now_ms + self.FIXED_COOLDOWN_MS
+             return RouteResult(ok=False, carrier_id=backup, error=second.error)
+-
+         return RouteResult(ok=False, carrier_id=primary, error=resp.error)
