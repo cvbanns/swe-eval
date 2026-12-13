@@ -6,6 +6,7 @@
   "reference_identical_across_repeats": true,
   "reference_score": 1.0,
   "alternate_score": 1.0,
-  "live_agent_pilot_status": "pending_agent_run",
-  "note": "Offline credential-free replay verified across 5 identical reference runs and 1 alternate run; live-agent pilot attempts remain to be recorded separately."
+  "live_agent_pilot_status": "verified",
+  "note": "Offline credential-free replay verified across 5 identical reference runs, 1 alternate run, and 1 live pilot (gpt-6.2-sol, 88.978s, score 1.0).",
+  "live_agent_pilot_evidence": "tasks/routing/evidence/b06-pilot"
 }

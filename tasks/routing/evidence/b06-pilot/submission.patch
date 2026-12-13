@@ -1,0 +1,213 @@
+diff --git a/router.py b/router.py
+index b534f3b6a7aa9e6b56658d38d4c99d344b791f29..111e063c2793b4bcc3b716e2349785930f0002b2 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,140 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Health-aware routing with bounded retries and recovery probes."""
+ from __future__ import annotations
+ 
+-from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
++from dataclasses import dataclass
++
++from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool, UpstreamResponse
++
++
++@dataclass
++class _CarrierHealth:
++    latency_ms: float | None = None
++    slow_responses: int = 0
++    backoff_ms: int = 0
++    probe_after_ms: int | None = None
++    confirmations: int = 0
++    healthy_responses: int = 0
++
++    def quarantine(self, now_ms: int) -> None:
++        self.backoff_ms = min(2400, max(600, self.backoff_ms * 2))
++        self.probe_after_ms = now_ms + self.backoff_ms
++        self.confirmations = 0
++        self.healthy_responses = 0
++        self.slow_responses = 0
++
++    def observe(self, response: UpstreamResponse, now_ms: int) -> None:
++        if not response.ok:
++            if response.error in RETRYABLE_ERRORS:
++                self.healthy_responses = 0
++                if self.probe_after_ms is None:
++                    self.quarantine(now_ms)
++            return
++
++        baseline = self.latency_ms
++        slow = baseline is not None and response.latency_ms > baseline + max(15, baseline * 0.5)
++        if slow:
++            self.slow_responses += 1
++            self.healthy_responses = 0
++            if self.slow_responses >= 2 and self.probe_after_ms is None:
++                self.quarantine(now_ms)
++            return
++
++        self.slow_responses = 0
++        self.latency_ms = response.latency_ms if baseline is None else 0.8 * baseline + 0.2 * response.latency_ms
++        self.healthy_responses += 1
++        # When every carrier is quarantined, live fallback traffic can also
++        # confirm recovery.
++        if self.healthy_responses >= 2:
++            self.probe_after_ms = None
++        if self.healthy_responses >= 8:
++            self.backoff_ms = 0
++
++    def observe_probe(self, response: UpstreamResponse, now_ms: int) -> None:
++        baseline = self.latency_ms
++        if not response.ok or (
++            baseline is not None and response.latency_ms > baseline + max(10, baseline * 0.25)
++        ):
++            self.quarantine(now_ms)
++            return
++
++        self.confirmations += 1
++        if self.confirmations == 2:
++            self.probe_after_ms = None
++        else:
++            self.probe_after_ms = now_ms
+ 
+ 
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Select carriers using observed health and latency."""
++
++    def __init__(self) -> None:
++        self._health: dict[str, _CarrierHealth] = {}
++        self._pool: UpstreamPool | None = None
++        self._extra_call_credit = 20
++        self._requests_until_probe = 0
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+-        carriers = pool.carrier_ids()
+-        if not carriers:
++        carrier_ids = pool.carrier_ids()
++        if not carrier_ids:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
+-        resp = pool.send(primary, request)
+-        if resp.ok:
+-            return RouteResult(ok=True, carrier_id=primary)
++        if pool is not self._pool:
++            self._pool = pool
++            self._health.clear()
++            self._extra_call_credit = 20
++            self._requests_until_probe = 0
++
++        self._health = {
++            carrier_id: self._health.get(carrier_id) or _CarrierHealth()
++            for carrier_id in carrier_ids
++        }
++        # Each request earns a tenth of an extra call. Keep a small burst
++        # allowance for sudden failures and share it across retries and probes.
++        self._extra_call_credit = min(30, self._extra_call_credit + 1)
++        self._requests_until_probe = max(0, self._requests_until_probe - 1)
++
++        ranked = sorted(carrier_ids, key=self._rank)
++        carrier_id = ranked[0]
++        response = pool.send(carrier_id, request)
++        self._health[carrier_id].observe(response, now_ms)
++
++        if not response.ok:
++            if (
++                request.idempotent is True
++                and response.error in RETRYABLE_ERRORS
++                and len(ranked) > 1
++                and self._extra_call_credit >= 10
++            ):
++                carrier_id = ranked[1]
++                self._extra_call_credit -= 10
++                response = pool.send(carrier_id, request)
++                self._health[carrier_id].observe(response, now_ms)
++        elif self._requests_until_probe == 0 and self._extra_call_credit >= 10:
++            self._probe_due_carrier(pool, carrier_id, now_ms)
++
++        return RouteResult(
++            ok=response.ok, carrier_id=carrier_id, error=None if response.ok else response.error
++        )
+ 
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
+-            second = pool.send(backup, request)
+-            if second.ok:
+-                return RouteResult(ok=True, carrier_id=backup)
+-            return RouteResult(ok=False, carrier_id=backup, error=second.error)
++    def _rank(self, carrier_id: str) -> tuple[bool, int, float]:
++        health = self._health[carrier_id]
++        retry_at = health.probe_after_ms
++        latency = health.latency_ms
++        if latency is None:
++            # Give a confirmed carrier with no send history one live trial.
++            latency = 0 if health.confirmations == 2 else float("inf")
++        return retry_at is not None, retry_at or 0, latency
+ 
+-        return RouteResult(ok=False, carrier_id=primary, error=resp.error)
++    def _probe_due_carrier(self, pool: UpstreamPool, active_id: str, now_ms: int) -> None:
++        candidates = (
++            carrier_id
++            for carrier_id, health in self._health.items()
++            if carrier_id != active_id
++            and health.probe_after_ms is not None
++            and health.probe_after_ms <= now_ms
++        )
++        carrier_id = min(candidates, key=self._rank, default=None)
++        if carrier_id is not None:
++            self._extra_call_credit -= 10
++            self._requests_until_probe = 8
++            self._health[carrier_id].observe_probe(pool.probe(carrier_id), now_ms)
+diff --git a/tests/test_carrier_health.py b/tests/test_carrier_health.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..8146c1ce04561b1adbaf7cb8fda3391f0479891f
+--- /dev/null
++++ b/tests/test_carrier_health.py
+@@ -0,0 +1,42 @@
++"""Regression tests for carrier health and recovery."""
++import unittest
++
++from router import FailoverRouter
++from simulator import CarrierSpec, CarrierWindow, Scenario, Thresholds, run_scenario
++
++
++class CarrierHealthTests(unittest.TestCase):
++    def test_slow_primary_fails_over_and_recovers(self) -> None:
++        scenario = Scenario(
++            name="latency-shift",
++            seed=17,
++            ticks=180,
++            carriers=(
++                CarrierSpec("east", 20, windows=(CarrierWindow(20, 80, 160),)),
++                CarrierSpec("west", 35, max_calls_per_tick=1),
++            ),
++            thresholds=Thresholds(1.0, 60, 1.10, min_recovery_share=0.70,
++                                  recovery_carrier_id="east", recovery_window=(80, 180)),
++        )
++        result = run_scenario(scenario, FailoverRouter)
++        self.assertTrue(result["passed"], result)
++
++    def test_overload_and_brownout_across_three_carriers(self) -> None:
++        scenario = Scenario(
++            name="overload-and-brownout",
++            seed=21,
++            ticks=220,
++            carriers=(
++                CarrierSpec("edge", 20, windows=(
++                    CarrierWindow(20, 100, 180, error_rate=1.0, error_kind="overloaded"),
++                ), max_calls_per_tick=1),
++                CarrierSpec("transit", 30, windows=(
++                    CarrierWindow(40, 100, 110, pattern=(True, False)),
++                )),
++                CarrierSpec("reserve", 45),
++            ),
++            thresholds=Thresholds(0.98, 90, 1.12, min_recovery_share=0.70,
++                                  recovery_carrier_id="edge", recovery_window=(100, 220)),
++        )
++        result = run_scenario(scenario, FailoverRouter)
++        self.assertTrue(result["passed"], result)
