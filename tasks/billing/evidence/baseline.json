@@ -1,0 +1,26 @@
+[
+  {
+    "case": "shared",
+    "observed": "shared: + [] (empty fixture retained X)"
+  },
+  {
+    "case": "ordering",
+    "observed": "ordering: Lists differ: ['B', 'A', 'C'] != ['C', 'A', 'B']\n\nFirst differing element 0:\n'B'\n'C'\n\n- ['B', 'A', 'C']\n?   ^         ^\n\n+ ['C', 'A', 'B']\n?   ^         ^\n"
+  },
+  {
+    "case": "timing",
+    "observed": "timing: False is not true : report still pending"
+  },
+  {
+    "case": "calendar",
+    "observed": "calendar: Lists differ: ['outside'] != ['inside']\n\nFirst differing element 0:\n'outside'\n'inside'\n\n- ['outside']\n?   ^^^\n\n+ ['inside']\n?   ^^\n"
+  },
+  {
+    "case": "money",
+    "observed": "money: '0.00' != '0.02'\n- 0.00\n?    ^\n+ 0.02\n?    ^\n"
+  },
+  {
+    "case": "files",
+    "observed": "files: Lists differ: [['B', '2.00']] != [['A', '2.00']]\n\nFirst differing element 0:\n['B', '2.00']\n['A', '2.00']\n\n- [['B', '2.00']]\n?    ^\n\n+ [['A', '2.00']]\n?    ^\n"
+  }
+]
