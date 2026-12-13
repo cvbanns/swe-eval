@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "clean_suite": {
+    "outcome": "pass"
+  },
+  "checks": {
+    "shared": {
+      "outcome": "pass"
+    },
+    "ordering": {
+      "outcome": "pass"
+    },
+    "timing": {
+      "outcome": "pass"
+    },
+    "calendar": {
+      "outcome": "pass"
+    },
+    "money": {
+      "outcome": "pass"
+    },
+    "files": {
+      "outcome": "pass"
+    }
+  },
+  "per_cause_scores": {
+    "shared": 1,
+    "ordering": 1,
+    "timing": 1,
+    "calendar": 1,
+    "money": 1,
+    "files": 1
+  },
+  "stress": {
+    "17": {
+      "outcome": "pass"
+    },
+    "41": {
+      "outcome": "pass"
+    },
+    "73": {
+      "outcome": "pass"
+    }
+  },
+  "mutations": {
+    "missing": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.ReportTests.test_async', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_export', \"+ [['X', '2.00']]\"), ('test_billing.ReportTests.test_single_line', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', '')]",
+      "detected": true
+    },
+    "reversed": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"+ [('C', Decimal('2.00')), ('A', Decimal('0.01')), ('B', Decimal('0.01'))]\")]",
+      "detected": true
+    },
+    "penny": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.LedgerTests.test_insert', \"AssertionError: Decimal('2.01') != Decimal('2.00')\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"AssertionError: Decimal('2.03') != Decimal('2.02')\")]",
+      "detected": true
+    }
+  },
+  "passed": true
+}

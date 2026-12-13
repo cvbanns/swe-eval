@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "clean_suite": {
+    "outcome": "pass"
+  },
+  "checks": {
+    "shared": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.LedgerTests.test_empty', '+ []'), ('test_billing.LedgerTests.test_empty', '+ []'), ('test_billing.LedgerTests.test_insert', \"AssertionError: Decimal('4.00') != Decimal('2.00')\")]"
+    },
+    "ordering": {
+      "outcome": "assertion",
+      "detail": "([('B', Decimal('2.00')), ('A', Decimal('2.00')), ('C', Decimal('2.00'))], [('C', Decimal('2.00')), ('A', Decimal('2.00')), ('B', Decimal('2.00'))])"
+    },
+    "timing": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.ReportTests.test_async', 'AssertionError: False is not true : report still pending')]"
+    },
+    "calendar": {
+      "outcome": "assertion",
+      "detail": "([], [('leap', Decimal('2.00'))])"
+    },
+    "money": {
+      "outcome": "assertion",
+      "detail": "([('A', Decimal('0.00')), ('B', Decimal('0.00'))], [('A', Decimal('0.01')), ('B', Decimal('0.01'))])"
+    },
+    "files": {
+      "outcome": "assertion",
+      "detail": "Lists differ: [['B', '2.00']] != [['A', '2.00']]\n\nFirst differing element 0:\n['B', '2.00']\n['A', '2.00']\n\n- [['B', '2.00']]\n?    ^\n\n+ [['A', '2.00']]\n?    ^\n"
+    }
+  },
+  "per_cause_scores": {
+    "shared": 0,
+    "ordering": 0,
+    "timing": 0,
+    "calendar": 0,
+    "money": 0,
+    "files": 0
+  },
+  "stress": {
+    "17": {
+      "outcome": "assertion",
+      "detail": "([('I553', Decimal('2.50')), ('I784', Decimal('2.50')), ('I722', Decimal('2.50')), ('I178', Decimal('2.50')), ('I677', Decimal('2.50')), ('I296', Decimal('2.50')), ('I721', Decimal('2.50'))], [('I178', Decimal('2.50')), ('I296', Decimal('2.50')), ('I553', Decimal('2.50')), ('I677', Decimal('2.50')), ('I721', Decimal('2.50')), ('I722', Decimal('2.50')), ('I784', Decimal('2.50'))])"
+    },
+    "41": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.LedgerTests.test_empty', '+ []')]"
+    },
+    "73": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.LedgerTests.test_empty', '+ []')]"
+    }
+  },
+  "mutations": {
+    "missing": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.ReportTests.test_async', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_export', \"+ [['X', '2.00']]\"), ('test_billing.ReportTests.test_single_line', \"+ [('X', Decimal('2.00'))]\")]",
+      "detected": true
+    },
+    "reversed": {
+      "outcome": "pass",
+      "detected": false
+    },
+    "penny": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.LedgerTests.test_insert', \"AssertionError: Decimal('2.01') != Decimal('2.00')\")]",
+      "detected": true
+    }
+  },
+  "passed": false
+}
