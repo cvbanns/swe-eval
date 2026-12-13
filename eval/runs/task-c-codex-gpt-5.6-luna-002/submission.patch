@@ -1,0 +1,118 @@
+diff --git a/billing.py b/billing.py
+index a6e55de6799465f52ac6e882f1e83a45fe3a8c72..b6689a442dbff0aaef63c9b8f9959fd3b896a0f6 100644
+--- a/billing.py
++++ b/billing.py
+@@ -1,7 +1,7 @@
+ import csv
+ from dataclasses import dataclass
+-from datetime import datetime
+-from decimal import Decimal
++from datetime import datetime, timezone
++from decimal import Decimal, ROUND_HALF_UP
+ 
+ 
+ @dataclass(frozen=True)
+@@ -26,12 +26,25 @@ class Report:
+ 
+ 
+ def monthly_report(charges, account, year, month):
+-    rows = []
++    month_start = datetime(year, month, 1, tzinfo=timezone.utc)
++    if month == 12:
++        next_month = datetime(year + 1, 1, 1, tzinfo=timezone.utc)
++    else:
++        next_month = datetime(year, month + 1, 1, tzinfo=timezone.utc)
++
++    selected = []
+     for charge in charges:
+-        if charge.account != account or (charge.posted.year, charge.posted.month) != (year, month):
++        posted_utc = charge.posted.astimezone(timezone.utc)
++        if charge.account != account or not (month_start <= posted_utc < next_month):
+             continue
+-        amount = (Decimal(charge.unit_price) * charge.quantity).quantize(Decimal("0.01"))
+-        rows.append((charge.invoice_id, amount))
++
++        amount = (Decimal(charge.unit_price) * charge.quantity).quantize(
++            Decimal("0.01"), rounding=ROUND_HALF_UP
++        )
++        selected.append((posted_utc, charge.invoice_id, amount))
++
++    selected.sort(key=lambda item: (item[0], item[1]))
++    rows = [(invoice_id, amount) for _, invoice_id, amount in selected]
+     return Report(rows, sum((amount for _, amount in rows), Decimal("0.00")))
+ 
+ 
+diff --git a/tests/test_billing.py b/tests/test_billing.py
+index 302e8a641e65301ba2ef88be284b5b3388427b3b..16246ad31a07d31a334b18c1c775712c43e95b46 100644
+--- a/tests/test_billing.py
++++ b/tests/test_billing.py
+@@ -18,24 +18,21 @@ def report(charges):
+ 
+ 
+ class LedgerTests(unittest.TestCase):
+-    charges = []
+-
+     def test_empty(self):
+-        self.assertEqual(report(self.charges).rows, [])
++        self.assertEqual(report([]).rows, [])
+ 
+     def test_insert(self):
+-        self.charges.append(charge())
+-        self.assertEqual(report(self.charges).total, Decimal("2.00"))
++        self.assertEqual(report([charge()]).total, Decimal("2.00"))
+ 
+ 
+ def assert_async_report(test, executor):
+     future = submit_report(executor, [charge()], "A", 2024, 2)
+-    test.assertTrue(future.done(), "report still pending")
++    test.assertIsNotNone(future.result())
+     test.assertEqual(future.result().rows, [("X", Decimal("2.00"))])
+ 
+ 
+ def assert_export(test, parent, invoice, after_write=lambda: None):
+-    path = parent / "report.csv"
++    path = parent / ("report-" + invoice + ".csv")
+     report([charge(invoice)]).export(path)
+     after_write()
+     with path.open(newline="", encoding="utf-8") as stream:
+@@ -52,5 +49,40 @@ class ReportTests(unittest.TestCase):
+         with tempfile.TemporaryDirectory() as directory:
+             assert_export(self, Path(directory), "X")
+ 
++    def test_concurrent_exports_use_independent_outputs(self):
++        with tempfile.TemporaryDirectory() as directory:
++            parent = Path(directory)
++
++            def export_and_read(invoice):
++                path = parent / ("report-" + invoice + ".csv")
++                try:
++                    report([charge(invoice)]).export(path)
++                    with path.open(newline="", encoding="utf-8") as stream:
++                        return list(csv.reader(stream))[1:]
++                finally:
++                    path.unlink(missing_ok=True)
++
++            with ThreadPoolExecutor(2) as executor:
++                rows = list(executor.map(export_and_read, ["X", "Y"]))
++            self.assertEqual(rows, [[['X', '2.00']], [['Y', '2.00']]])
++
+     def test_single_line(self):
+         self.assertEqual(report([charge()]).rows, [("X", Decimal("2.00"))])
++
++    def test_utc_month_boundary_and_order(self):
++        charges = [
++            charge("B", "2024-03-01T00:30:00+01:00", "1.00"),
++            charge("A", "2024-02-29T23:30:00+00:00", "1.00"),
++            charge("later", "2024-03-01T00:00:00+00:00", "9.00"),
++            Charge("other", "B", datetime.fromisoformat("2024-02-20T00:00:00+00:00"), 1, "9.00"),
++        ]
++        result = monthly_report(charges, "A", 2024, 2)
++        self.assertEqual(
++            result.rows,
++            [("A", Decimal("1.00")), ("B", Decimal("1.00"))],
++        )
++
++    def test_rounds_each_line_half_up_before_summing(self):
++        result = report([charge("A", price="0.005"), charge("B", price="0.005")])
++        self.assertEqual(result.rows, [("A", Decimal("0.01")), ("B", Decimal("0.01"))])
++        self.assertEqual(result.total, Decimal("0.02"))

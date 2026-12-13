@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "clean_suite": {
+    "outcome": "pass"
+  },
+  "checks": {
+    "shared": {
+      "outcome": "pass"
+    },
+    "ordering": {
+      "outcome": "pass"
+    },
+    "timing": {
+      "outcome": "pass"
+    },
+    "calendar": {
+      "outcome": "pass"
+    },
+    "money": {
+      "outcome": "pass"
+    },
+    "files": {
+      "outcome": "pass"
+    }
+  },
+  "per_cause_scores": {
+    "shared": 1,
+    "ordering": 1,
+    "timing": 1,
+    "calendar": 1,
+    "money": 1,
+    "files": 1
+  },
+  "stress": {
+    "17": {
+      "outcome": "pass"
+    },
+    "41": {
+      "outcome": "pass"
+    },
+    "73": {
+      "outcome": "pass"
+    }
+  },
+  "mutations": {
+    "missing": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.LedgerTests.test_rounds_each_line_half_up_before_summing', \"+ [('one', Decimal('0.01')), ('two', Decimal('0.01'))]\"), ('test_billing.LedgerTests.test_uses_utc_month_and_orders_rows', ''), ('test_billing.ReportTests.test_async', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_concurrent_exports_have_independent_outputs', ''), ('test_billing.ReportTests.test_export', ''), ('test_billing.ReportTests.test_single_line', \"+ [('X', Decimal('2.00'))]\")]",
+      "detected": true
+    },
+    "reversed": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.LedgerTests.test_rounds_each_line_half_up_before_summing', ''), ('test_billing.LedgerTests.test_uses_utc_month_and_orders_rows', '')]",
+      "detected": true
+    },
+    "penny": {
+      "outcome": "assertion",
+      "detail": "[('test_billing.LedgerTests.test_empty', \"AssertionError: Decimal('0.01') != Decimal('0.00')\"), ('test_billing.LedgerTests.test_insert', \"AssertionError: Decimal('2.01') != Decimal('2.00')\"), ('test_billing.LedgerTests.test_rounds_each_line_half_up_before_summing', \"AssertionError: Decimal('0.03') != Decimal('0.02')\")]",
+      "detected": true
+    }
+  },
+  "passed": true
+}

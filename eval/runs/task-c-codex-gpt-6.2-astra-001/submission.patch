@@ -1,0 +1,144 @@
+diff --git a/billing.py b/billing.py
+index a6e55de6799465f52ac6e882f1e83a45fe3a8c72..379ea72712e966b9a2942df770e490c4de97d7b1 100644
+--- a/billing.py
++++ b/billing.py
+@@ -1,7 +1,7 @@
+ import csv
+ from dataclasses import dataclass
+-from datetime import datetime
+-from decimal import Decimal
++from datetime import datetime, timezone
++from decimal import Context, Decimal, MAX_EMAX, MIN_EMIN, ROUND_HALF_UP, localcontext
+ 
+ 
+ @dataclass(frozen=True)
+@@ -26,13 +26,27 @@ class Report:
+ 
+ 
+ def monthly_report(charges, account, year, month):
+-    rows = []
++    selected = []
+     for charge in charges:
+-        if charge.account != account or (charge.posted.year, charge.posted.month) != (year, month):
+-            continue
+-        amount = (Decimal(charge.unit_price) * charge.quantity).quantize(Decimal("0.01"))
+-        rows.append((charge.invoice_id, amount))
+-    return Report(rows, sum((amount for _, amount in rows), Decimal("0.00")))
++        if charge.account == account:
++            instant = charge.posted.astimezone(timezone.utc)
++            if (instant.year, instant.month) == (year, month):
++                selected.append((instant, charge.invoice_id, charge))
++
++    rows = []
++    total = Decimal("0.00")
++    cent = Decimal("0.01")
++    with localcontext(Context(rounding=ROUND_HALF_UP, Emin=MIN_EMIN, Emax=MAX_EMAX)) as ctx:
++        for _, invoice_id, charge in sorted(selected):
++            price = Decimal(charge.unit_price)
++            quantity = Decimal(charge.quantity)
++            # Allow all product digits, cents, and a carry when adding to the total.
++            ctx.prec = max(len(price.as_tuple().digits), price.adjusted() + 4) + len(quantity.as_tuple().digits)
++            amount = (price * quantity).quantize(cent)
++            ctx.prec = max(ctx.prec, total.adjusted() + 4)
++            total += amount
++            rows.append((invoice_id, amount))
++    return Report(rows, total)
+ 
+ 
+ def submit_report(executor, charges, account, year, month):
+diff --git a/tests/test_billing.py b/tests/test_billing.py
+index 302e8a641e65301ba2ef88be284b5b3388427b3b..a316e7874d0e090235a3d967d7c61b2ec79f01d2 100644
+--- a/tests/test_billing.py
++++ b/tests/test_billing.py
+@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
+ from datetime import datetime
+ from decimal import Decimal
+ from pathlib import Path
++from threading import Barrier
+ 
+ from billing import Charge, monthly_report, submit_report
+ 
+@@ -18,10 +19,13 @@ def report(charges):
+ 
+ 
+ class LedgerTests(unittest.TestCase):
+-    charges = []
++    def setUp(self):
++        self.charges = []
+ 
+     def test_empty(self):
+-        self.assertEqual(report(self.charges).rows, [])
++        result = report(self.charges)
++        self.assertEqual(result.rows, [])
++        self.assertEqual(str(result.total), "0.00")
+ 
+     def test_insert(self):
+         self.charges.append(charge())
+@@ -30,17 +34,18 @@ class LedgerTests(unittest.TestCase):
+ 
+ def assert_async_report(test, executor):
+     future = submit_report(executor, [charge()], "A", 2024, 2)
+-    test.assertTrue(future.done(), "report still pending")
+     test.assertEqual(future.result().rows, [("X", Decimal("2.00"))])
+ 
+ 
+ def assert_export(test, parent, invoice, after_write=lambda: None):
+-    path = parent / "report.csv"
+-    report([charge(invoice)]).export(path)
+-    after_write()
+-    with path.open(newline="", encoding="utf-8") as stream:
+-        test.assertEqual(list(csv.reader(stream))[1:], [[invoice, "2.00"]])
+-    path.unlink()
++    with tempfile.TemporaryDirectory(dir=parent) as directory:
++        path = Path(directory) / "report.csv"
++        report([charge(invoice)]).export(path)
++        after_write()
++        with path.open(newline="", encoding="utf-8") as stream:
++            test.assertEqual(list(csv.reader(stream)), [
++                ["invoice_id", "amount_usd"], [invoice, "2.00"]
++            ])
+ 
+ 
+ class ReportTests(unittest.TestCase):
+@@ -50,7 +55,40 @@ class ReportTests(unittest.TestCase):
+ 
+     def test_export(self):
+         with tempfile.TemporaryDirectory() as directory:
+-            assert_export(self, Path(directory), "X")
++            barrier = Barrier(2, timeout=30)
++            with ThreadPoolExecutor(2) as executor:
++                jobs = [executor.submit(assert_export, self, Path(directory), invoice, barrier.wait)
++                        for invoice in ("X", "Y")]
++                for job in jobs:
++                    job.result()
++            self.assertEqual(list(Path(directory).iterdir()), [])
++
++    def test_month_and_export_order(self):
++        charges = [
++            charge("late", "2024-03-01T00:30:00+01:00"),
++            charge("a", "2024-01-31T19:00:00-05:00"),
++            charge("Z", "2024-02-01T00:00:00+00:00"),
++            charge("before", "2024-02-01T00:30:00+01:00"),
++            charge("after", "2024-02-29T19:00:00-05:00"),
++            Charge("other", "B", charge().posted, 1, "2.00"),
++        ]
++        result = report(charges)
++        expected = ["Z", "a", "late"]
++        self.assertEqual(result.rows, [(i, Decimal("2.00")) for i in expected])
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "report.csv"
++            result.export(path)
++            with path.open(newline="", encoding="utf-8") as stream:
++                self.assertEqual(list(csv.reader(stream)), [
++                    ["invoice_id", "amount_usd"], *[[i, "2.00"] for i in expected]
++                ])
++
++    def test_round_each_extended_price(self):
++        charges = [charge(i, price="0.005") for i in ("A", "B")]
++        charges.append(Charge("C", "A", charge().posted, 3, "0.004"))
++        result = report(charges)
++        self.assertEqual(result.rows, [(i, Decimal("0.01")) for i in "ABC"])
++        self.assertEqual(result.total, Decimal("0.03"))
+ 
+     def test_single_line(self):
+         self.assertEqual(report([charge()]).rows, [("X", Decimal("2.00"))])

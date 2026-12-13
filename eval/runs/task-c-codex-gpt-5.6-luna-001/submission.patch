@@ -1,0 +1,103 @@
+diff --git a/billing.py b/billing.py
+index a6e55de6799465f52ac6e882f1e83a45fe3a8c72..c4de48e2799618eddb181446e31ad69891f9343e 100644
+--- a/billing.py
++++ b/billing.py
+@@ -1,7 +1,7 @@
+ import csv
+ from dataclasses import dataclass
+-from datetime import datetime
+-from decimal import Decimal
++from datetime import datetime, timezone
++from decimal import Decimal, ROUND_HALF_UP
+ 
+ 
+ @dataclass(frozen=True)
+@@ -26,13 +26,28 @@ class Report:
+ 
+ 
+ def monthly_report(charges, account, year, month):
++    start = datetime(year, month, 1, tzinfo=timezone.utc)
++    if month == 12:
++        next_start = datetime(year + 1, 1, 1, tzinfo=timezone.utc)
++    else:
++        next_start = datetime(year, month + 1, 1, tzinfo=timezone.utc)
++
+     rows = []
+     for charge in charges:
+-        if charge.account != account or (charge.posted.year, charge.posted.month) != (year, month):
++        posted = charge.posted.astimezone(timezone.utc)
++        if charge.account != account or not (start <= posted < next_start):
+             continue
+-        amount = (Decimal(charge.unit_price) * charge.quantity).quantize(Decimal("0.01"))
+-        rows.append((charge.invoice_id, amount))
+-    return Report(rows, sum((amount for _, amount in rows), Decimal("0.00")))
++        amount = (Decimal(charge.unit_price) * charge.quantity).quantize(
++            Decimal("0.01"), rounding=ROUND_HALF_UP
++        )
++        rows.append((posted, charge.invoice_id, amount))
++
++    rows.sort(key=lambda row: (row[0], row[1]))
++    exported_rows = [(invoice_id, amount) for _, invoice_id, amount in rows]
++    return Report(
++        exported_rows,
++        sum((amount for _, _, amount in rows), Decimal("0.00")),
++    )
+ 
+ 
+ def submit_report(executor, charges, account, year, month):
+diff --git a/tests/test_billing.py b/tests/test_billing.py
+index 302e8a641e65301ba2ef88be284b5b3388427b3b..81d3047d0c121cd65a2d4f7b6e48a820c90e7f16 100644
+--- a/tests/test_billing.py
++++ b/tests/test_billing.py
+@@ -18,7 +18,8 @@ def report(charges):
+ 
+ 
+ class LedgerTests(unittest.TestCase):
+-    charges = []
++    def setUp(self):
++        self.charges = []
+ 
+     def test_empty(self):
+         self.assertEqual(report(self.charges).rows, [])
+@@ -30,12 +31,11 @@ class LedgerTests(unittest.TestCase):
+ 
+ def assert_async_report(test, executor):
+     future = submit_report(executor, [charge()], "A", 2024, 2)
+-    test.assertTrue(future.done(), "report still pending")
+     test.assertEqual(future.result().rows, [("X", Decimal("2.00"))])
+ 
+ 
+ def assert_export(test, parent, invoice, after_write=lambda: None):
+-    path = parent / "report.csv"
++    path = parent / f"{invoice}.csv"
+     report([charge(invoice)]).export(path)
+     after_write()
+     with path.open(newline="", encoding="utf-8") as stream:
+@@ -54,3 +54,27 @@ class ReportTests(unittest.TestCase):
+ 
+     def test_single_line(self):
+         self.assertEqual(report([charge()]).rows, [("X", Decimal("2.00"))])
++
++    def test_utc_month_order_and_half_up(self):
++        charges = [
++            charge("z", "2024-03-01T00:30:00+01:00", "1.00"),
++            charge("b", "2024-02-29T23:00:00+00:00", "0.005"),
++            charge("a", "2024-02-29T23:00:00+00:00", "0.005"),
++        ]
++        result = monthly_report(charges, "A", 2024, 2)
++        self.assertEqual(
++            result.rows,
++            [("a", Decimal("0.01")), ("b", Decimal("0.01")), ("z", Decimal("1.00"))],
++        )
++        self.assertEqual(result.total, Decimal("1.02"))
++
++    def test_export_paths_are_independent(self):
++        with tempfile.TemporaryDirectory() as directory:
++            parent = Path(directory)
++            with ThreadPoolExecutor(2) as executor:
++                futures = [
++                    executor.submit(assert_export, self, parent, invoice)
++                    for invoice in ("X", "Y")
++                ]
++                for future in futures:
++                    future.result()
