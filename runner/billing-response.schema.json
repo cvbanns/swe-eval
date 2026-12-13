@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "billing.py": {"type": "string"},
+    "tests/test_billing.py": {"type": "string"},
+    "explanation": {"type": "string"}
+  },
+  "required": ["billing.py", "tests/test_billing.py", "explanation"],
+  "additionalProperties": false
+}

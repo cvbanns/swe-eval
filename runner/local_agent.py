@@ -1,4 +1,4 @@
-"""Prepare a Task A checkout. Add --run to start the installed Codex agent."""
+"""Prepare a pinned candidate checkout. Add --run to start the installed Codex agent."""
 import argparse
 import os
 from pathlib import Path
@@ -51,10 +51,13 @@ def run_agent(command, checkout, env, seconds, stdout=None, stderr=None):
     return result
 
 
-def capture_run(command, checkout, env, seconds, output, revision, agent_version, model):
+def capture_run(command, checkout, env, seconds, output, revision, agent_version, model,
+                file_response=False):
     output.mkdir(parents=True, exist_ok=False)
     manifest = dict(schema_version=1, started_at=datetime.now(timezone.utc).isoformat(),
-                    agent_version=agent_version, requested_model=model, command=command[1:],
+                    agent_version=agent_version, requested_model=model,
+                    command=command[1:-1] if file_response else command[1:],
+                    interaction="file-response" if file_response else "workspace",
                     starting_revision=revision, timeout_seconds=seconds, status="starting",
                     launcher_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
     manifest_path = output / "manifest.json"
@@ -67,6 +70,16 @@ def capture_run(command, checkout, env, seconds, output, revision, agent_version
     try:
         with (output / "trace.jsonl").open("wb") as trace, (output / "stderr.log").open("wb") as errors:
             manifest.update(run_agent(command, checkout, env, seconds, trace, errors))
+        if file_response and manifest["exit_code"] == 0:
+            files = json.loads((output / "response.json").read_text(encoding="utf-8"))
+            for name in ("billing.py", "tests/test_billing.py"):
+                (checkout / name).write_text(files[name], encoding="utf-8")
+            import sys
+            with (output / "visible-tests.log").open("wb") as log:
+                suite = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover",
+                                        "-s", "tests", "-v"], cwd=checkout, env=env,
+                                       stdout=log, stderr=subprocess.STDOUT, timeout=60)
+            manifest["visible_tests_exit_code"] = suite.returncode
         # Use a separate index so candidate commits, staged edits and untracked files
         # all contribute to the final working tree relative to the starting revision.
         with tempfile.TemporaryDirectory() as scratch:
@@ -90,6 +103,9 @@ def capture_run(command, checkout, env, seconds, output, revision, agent_version
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--task", choices=("a", "c"), default="a")
+    parser.add_argument("--file-response", action="store_true",
+                        help="Task C pilot: supply starter files and capture structured edits")
     parser.add_argument("--run", action="store_true", help="use existing ChatGPT access")
     parser.add_argument("--timeout-seconds", type=int, default=900)
     parser.add_argument("--model", help="explicit Codex model identifier")
@@ -98,6 +114,8 @@ def main():
     parser.add_argument("--output", type=Path, help="new directory for run artifacts")
     parser.add_argument("--bundle", type=Path, help="override the candidate bundle location")
     args = parser.parse_args()
+    if args.file_response and (args.task != "c" or not args.run or not args.output):
+        parser.error("--file-response requires --task c, --run and --output")
     if args.model and args.catalog_model:
         parser.error("choose either --model or --catalog-model")
     if args.timeout_seconds < 1:
@@ -105,6 +123,10 @@ def main():
     bundled = Path(__file__).resolve().with_name("task-a-candidate.bundle")
     if not bundled.exists():
         bundled = Path(__file__).resolve().parents[1] / "tasks/reservations/candidate/task-a-candidate.bundle"
+    expected = "3380d1f5bdc3dc7e4972a220b5ccaae7836f89dd"
+    if args.task == "c":
+        bundled = Path(__file__).resolve().parents[1] / "tasks/billing/candidate/task-c-candidate.bundle"
+        expected = "29c065e86769aecc627b99d1fc627c18307c8ce2"
     bundle = (args.bundle or bundled).resolve(strict=True)
     codex = shutil.which("codex")
     if not codex and os.name == "nt" and os.environ.get("LOCALAPPDATA"):
@@ -131,22 +153,33 @@ def main():
                 parser.exit(1, "The signed-in CLI catalog returned no listed models.\n")
             args.model = min(listed, key=lambda m: m.get("priority", 9999))["slug"]
             print(f"Selected catalog model: {args.model}", flush=True)
-    checkout = Path(tempfile.mkdtemp(prefix="task-a-candidate-"))
+    checkout = Path(tempfile.mkdtemp(prefix=f"task-{args.task}-candidate-"))
     subprocess.run(["git", "clone", "-q", "-b", "main", str(bundle), str(checkout)], check=True)
     subprocess.run(["git", "remote", "remove", "origin"], cwd=checkout, check=True)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
-    if revision != "3380d1f5bdc3dc7e4972a220b5ccaae7836f89dd":
-        parser.exit(1, "Candidate revision does not match the Task A package.\n")
+    if revision != expected:
+        parser.exit(1, f"Candidate revision does not match the Task {args.task.upper()} package.\n")
     print(f"Candidate checkout: {checkout}\nRevision: {revision}", flush=True)
     if args.run:
         command = [codex, "exec", "--json", "--ephemeral", "--sandbox", "workspace-write"]
         if args.model:
             command.extend(["--model", args.model])
-        command.append("Read TASK.md, implement the requested changes, and run the visible tests.")
+        if args.file_response:
+            names = ("TASK.md", "README.md", "billing.py", "tests/test_billing.py")
+            starter = {name: (checkout / name).read_text(encoding="utf-8") for name in names}
+            schema = Path(__file__).with_name("billing-response.schema.json")
+            command.extend(["--output-schema", str(schema), "--output-last-message",
+                            str(args.output.resolve() / "response.json")])
+            command.append("Implement TASK.md using the starter files below. Return the full "
+                           "updated Python files and a short explanation. The runner executes "
+                           "the tests after applying your response. Use no tools.\n" +
+                           json.dumps(starter, ensure_ascii=True))
+        else:
+            command.append("Read TASK.md, implement the requested changes, and run the visible tests.")
         version = subprocess.check_output([codex, "--version"], text=True, env=env).strip()
         output = args.output or checkout.with_name(checkout.name + "-run")
         return capture_run(command, checkout, env, args.timeout_seconds, output.resolve(),
-                           revision, version, args.model)
+                           revision, version, args.model, args.file_response)
     return 0
 
 

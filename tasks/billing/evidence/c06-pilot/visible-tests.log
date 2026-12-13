@@ -1,0 +1,12 @@
+test_empty (test_billing.LedgerTests.test_empty) ... ok
+test_insert (test_billing.LedgerTests.test_insert) ... ok
+test_async (test_billing.ReportTests.test_async) ... ok
+test_export (test_billing.ReportTests.test_export) ... ok
+test_ordering_in_report_and_csv (test_billing.ReportTests.test_ordering_in_report_and_csv) ... ok
+test_rounds_each_extended_line_half_up (test_billing.ReportTests.test_rounds_each_extended_line_half_up) ... ok
+test_utc_month_and_account (test_billing.ReportTests.test_utc_month_and_account) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.025s
+
+OK
