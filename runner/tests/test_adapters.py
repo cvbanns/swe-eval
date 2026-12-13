@@ -17,7 +17,7 @@ class AdapterTests(unittest.TestCase):
     def test_command_builders_preserve_adapter_settings(self) -> None:
         codex_cmd = adapters.build_command("codex", "codex", model="gpt-6.2-sol")
         self.assertIn("--sandbox", codex_cmd)
-        self.assertIn("workspace-write", codex_cmd)
+        self.assertIn("--ignore-user-config", codex_cmd)
         self.assertIn("gpt-6.2-sol", codex_cmd)
 
         claude_cmd = adapters.build_command(

@@ -127,13 +127,17 @@ def build_command(
     fixture_sleep: float = 0.0,
 ) -> list[str]:
     if adapter == "codex":
+        # On Windows, workspace-write runs child shells under a separate sandbox SID
+        # that locks the host user out of modified files during patch extraction.
+        sandbox_mode = "danger-full-access" if os.name == "nt" else "workspace-write"
         cmd = [
             executable,
             "exec",
             "--json",
             "--ephemeral",
+            "--ignore-user-config",
             "--sandbox",
-            "workspace-write",
+            sandbox_mode,
             "-c",
             'approval_policy="never"',
         ]
@@ -208,6 +212,8 @@ def prepare_checkout(task: str, bundle_override: Path | None = None) -> tuple[Pa
 
 
 def extract_patch(checkout: Path, revision: str, output_patch: Path) -> str:
+    for cache_dir in list(checkout.rglob("__pycache__")):
+        shutil.rmtree(cache_dir, ignore_errors=True)
     with tempfile.TemporaryDirectory() as scratch:
         git_env = dict(os.environ, GIT_INDEX_FILE=str(Path(scratch) / "index"))
         subprocess.run(["git", "read-tree", revision], cwd=checkout, env=git_env, check=True)

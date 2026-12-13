@@ -14,7 +14,8 @@ from datetime import datetime, timezone
 
 def run_agent(command, checkout, env, seconds, stdout=None, stderr=None):
     started = time.monotonic()
-    with subprocess.Popen(command, cwd=checkout, env=env, stdout=stdout, stderr=stderr,
+    with subprocess.Popen(command, cwd=checkout, env=env, stdin=subprocess.DEVNULL,
+                          stdout=stdout, stderr=stderr,
                           start_new_session=os.name != "nt") as process:
         if os.name == "nt":
             import ctypes
