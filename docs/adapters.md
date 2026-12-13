@@ -1,0 +1,22 @@
+# Agent Adapters & Configuration Comparison (`R01`)
+
+`runner/adapters.py` provides a unified execution and artifact-capture interface across all three tasks (`a`, `b`, `c`) for three real agent CLIs plus a deterministic local smoke-test fixture adapter.
+
+## Adapter Comparison
+
+| Adapter | CLI | Tool Access | Sandbox / Isolation | Native Spend/Turn Caps | Trace Format | Timeout Enforcement |
+|---|---|---|---|---|---|---|
+| `codex` | `codex` | Workspace shell + file edits | `--sandbox workspace-write --ephemeral` in fresh temp clone | None (account quota / wall-clock) | JSONL (`--json`) | Runner OS job/process-group kill (`900s`) |
+| `claude-code` | `claude` | Workspace shell + file edits | `--permission-mode acceptEdits` in fresh temp clone | `--max-budget-usd`, `--max-turns` | Stream JSON (`--output-format stream-json`) | Runner OS job/process-group kill (`900s`) |
+| `gemini-cli` | `gemini` | Workspace shell + file edits | Headless `--yolo` in fresh temp clone | None (account/API quota / wall-clock) | JSON (`--output-format json`) | Runner OS job/process-group kill (`900s`) |
+| `fixture` | `python` | Deterministic patch script (smoke tests only) | Fresh temp clone | N/A | JSONL | Runner OS job/process-group kill |
+
+## Normalization Guarantees Across Adapters
+
+Every adapter shares the exact same boundary guarantees implemented in `runner/adapters.py`:
+
+1. **Clean candidate clone:** Clones only the pinned standalone bundle (`task-a-candidate.bundle`, `task-b-candidate.bundle`, or `task-c-candidate.bundle`), verifies `HEAD` matches the frozen `starting_revision`, and removes `origin`.
+2. **Hard wall-clock timeout:** Enforced externally via Windows Job Object or POSIX process group (`SIGKILL`) so runaway subprocesses cannot outlive the cap.
+3. **Uniform patch capture:** Uses an isolated `GIT_INDEX_FILE` to diff tracked edits, staged changes, and untracked files cleanly into `submission.patch` with SHA-256 verification.
+4. **Separate grading boundary:** Scoring always happens offline after the agent exits, using `runner/rescore.py`, `tasks/routing/replay.py`, or `tasks/billing/replay.py` without model credentials.
+5. **Explicit differences to disclose in reports:** Native cost/turn caps (`claude-code` supports `--max-budget-usd` / `--max-turns`), sandbox mechanisms (`codex` OS sandbox vs. temporary checkout), and trace granularity differ across CLIs and must be reported alongside results rather than collapsed into model-only claims.
