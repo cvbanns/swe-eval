@@ -1,0 +1,148 @@
+diff --git a/router.py b/router.py
+index b534f3b..fc45984 100644
+--- a/router.py
++++ b/router.py
+@@ -1,31 +1,134 @@
+-"""Baseline failover router.
+-
+-Always prefers the first carrier returned by the pool without tracking
+-upstream failures, latency degradation, or recovery state.
+-"""
++"""Resilient failover router with EWMA latency tracking and damped circuit breaking."""
+ from __future__ import annotations
+ 
++from dataclasses import dataclass
++
+ from simulator import RETRYABLE_ERRORS, Request, RouteResult, UpstreamPool
+ 
+ 
++@dataclass
++class _CarrierHealth:
++    state: str = "closed"
++    ewma_latency_ms: float = 35.0
++    consecutive_probe_ok: int = 0
++    backoff_ms: int = 1200
++    next_probe_ms: int = 0
++    last_close_ms: int = -100000
++    seen: bool = False
++
++
+ class FailoverRouter:
+-    """Naive baseline router that retries once on retryable idempotent faults."""
++    """Adaptive failover router with exponential backoff and multi-probe recovery."""
++
++    BASE_BACKOFF_MS = 1200
++    MAX_BACKOFF_MS = 8000
++    REQUIRED_PROBE_SUCCESSES = 2
++    PROBE_CONFIRM_GAP_MS = 400
++    RECENT_FLAP_WINDOW_MS = 3000
++
++    def __init__(self) -> None:
++        self._health: dict[str, _CarrierHealth] = {}
++        self._last_probe_tick: int = -1
++
++    def _state(self, carrier_id: str) -> _CarrierHealth:
++        st = self._health.get(carrier_id)
++        if st is None:
++            st = _CarrierHealth()
++            self._health[carrier_id] = st
++        return st
++
++    def _record_success(self, carrier_id: str, latency_ms: int) -> None:
++        st = self._state(carrier_id)
++        if not st.seen:
++            st.ewma_latency_ms = float(latency_ms)
++            st.seen = True
++        else:
++            st.ewma_latency_ms = 0.7 * st.ewma_latency_ms + 0.3 * latency_ms
++
++    def _record_fault(self, carrier_id: str, now_ms: int) -> None:
++        st = self._state(carrier_id)
++        st.consecutive_probe_ok = 0
++        if st.state == "closed":
++            if now_ms - st.last_close_ms <= self.RECENT_FLAP_WINDOW_MS:
++                st.backoff_ms = min(self.MAX_BACKOFF_MS, st.backoff_ms * 2)
++            else:
++                st.backoff_ms = self.BASE_BACKOFF_MS
++        else:
++            st.backoff_ms = min(self.MAX_BACKOFF_MS, st.backoff_ms * 2)
++        st.state = "open"
++        st.next_probe_ms = now_ms + st.backoff_ms
++
++    def _maybe_probe(self, carriers: list[str], pool: UpstreamPool, tick: int, now_ms: int) -> None:
++        if tick == self._last_probe_tick:
++            return
++        due = [
++            cid for cid in carriers
++            if self._state(cid).state in ("open", "half_open")
++            and now_ms >= self._state(cid).next_probe_ms
++        ]
++        if not due:
++            return
++        due.sort(key=lambda c: (0 if self._state(c).state == "half_open" else 1, self._state(c).next_probe_ms))
++        target = due[0]
++        st = self._state(target)
++        self._last_probe_tick = tick
++        resp = pool.probe(target)
++        if resp.ok:
++            st.state = "half_open"
++            st.consecutive_probe_ok += 1
++            if st.consecutive_probe_ok >= self.REQUIRED_PROBE_SUCCESSES:
++                st.state = "closed"
++                st.consecutive_probe_ok = 0
++                st.last_close_ms = now_ms
++                st.ewma_latency_ms = float(resp.latency_ms * 2)
++                st.seen = True
++            else:
++                st.next_probe_ms = now_ms + self.PROBE_CONFIRM_GAP_MS
++        else:
++            st.state = "open"
++            st.consecutive_probe_ok = 0
++            st.backoff_ms = min(self.MAX_BACKOFF_MS, st.backoff_ms * 2)
++            st.next_probe_ms = now_ms + st.backoff_ms
++
++    def _ranked_carriers(self, carriers: list[str]) -> list[str]:
++        closed = [c for c in carriers if self._state(c).state == "closed"]
++        if closed:
++            closed.sort(key=lambda c: (self._state(c).ewma_latency_ms, carriers.index(c)))
++            return closed
++        ordered = list(carriers)
++        ordered.sort(key=lambda c: (0 if self._state(c).state == "half_open" else 1, self._state(c).next_probe_ms))
++        return ordered
+ 
+     def handle(self, request: Request, pool: UpstreamPool, now_ms: int) -> RouteResult:
+         carriers = pool.carrier_ids()
+         if not carriers:
+             return RouteResult(ok=False, error="no_carriers")
+ 
+-        primary = carriers[0]
++        for cid in carriers:
++            self._state(cid)
++
++        self._maybe_probe(carriers, pool, request.tick, now_ms)
++        ranked = self._ranked_carriers(carriers)
++
++        primary = ranked[0]
+         resp = pool.send(primary, request)
+         if resp.ok:
++            self._record_success(primary, resp.latency_ms)
+             return RouteResult(ok=True, carrier_id=primary)
+ 
+-        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(carriers) > 1:
+-            backup = carriers[1]
++        if resp.error == "4xx":
++            return RouteResult(ok=False, carrier_id=primary, error="4xx")
++
++        self._record_fault(primary, now_ms)
++
++        if request.idempotent and resp.error in RETRYABLE_ERRORS and len(ranked) > 1:
++            backup = ranked[1]
+             second = pool.send(backup, request)
+             if second.ok:
++                self._record_success(backup, second.latency_ms)
+                 return RouteResult(ok=True, carrier_id=backup)
++            if second.error != "4xx":
++                self._record_fault(backup, now_ms)
+             return RouteResult(ok=False, carrier_id=backup, error=second.error)
+ 
+         return RouteResult(ok=False, carrier_id=primary, error=resp.error)
