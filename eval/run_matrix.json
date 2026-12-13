@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "matrix_name": "swe-eval-tasks-v1",
+  "target_attempts_per_cell": 3,
+  "per_run_timeout_seconds": 900,
+  "spend_cap_additional_usd": 0,
+  "scope_disclosure": "Revised from 3x5x3 (45 attempts) to 3x3x3 (27 reported attempts) using three included ChatGPT Codex CLI models at $0 additional spend.",
+  "tasks": {
+    "a": {
+      "name": "reservations",
+      "frozen_tag": "task-a-v1.0.0",
+      "frozen_commit": "32a1e4ec1ea6a339f68dcff4bced595ddb8b52cf",
+      "starting_revision": "3380d1f5bdc3dc7e4972a220b5ccaae7836f89dd",
+      "replay_command": "python3 runner/rescore.py <patch>"
+    },
+    "b": {
+      "name": "routing",
+      "frozen_tag": "task-b-v1.0.0",
+      "frozen_commit": "9a5881646895e3ec9a777c31fc0a95f7faaaffa8",
+      "starting_revision": "d736c34aba29d65c5ed35bccc6a3c34544ab33f7",
+      "replay_command": "python3 tasks/routing/replay.py <capture_or_patch>"
+    },
+    "c": {
+      "name": "billing",
+      "frozen_tag": "task-c-v1.0.1",
+      "frozen_commit": "8f7088101d22f4ea3844cfba533939d4c46ce489",
+      "starting_revision": "29c065e86769aecc627b99d1fc627c18307c8ce2",
+      "replay_command": "python3 tasks/billing/replay.py <capture>"
+    }
+  },
+  "configurations": [
+    {
+      "config_id": "codex-gpt-6.2-sol",
+      "adapter": "codex",
+      "model": "gpt-6.2-sol",
+      "status": "active"
+    },
+    {
+      "config_id": "codex-gpt-6.2-astra",
+      "adapter": "codex",
+      "model": "gpt-6.2-astra",
+      "status": "active"
+    },
+    {
+      "config_id": "codex-gpt-5.6-luna",
+      "adapter": "codex",
+      "model": "gpt-5.6-luna",
+      "status": "active"
+    }
+  ],
+  "replacement_rules": {
+    "eligible_for_replacement": [
+      "provider_auth_or_quota_exhaustion_before_completion",
+      "provider_5xx_or_network_outage",
+      "runner_container_or_clone_failure"
+    ],
+    "not_eligible_for_replacement": [
+      "agent_wall_clock_timeout",
+      "agent_nonzero_exit_after_edits",
+      "behavioral_grader_failure",
+      "empty_or_invalid_patch_after_completed_turn"
+    ],
+    "accounting_rule": "Every replaced infrastructure error remains permanently logged in eval/ledger.jsonl with status='infrastructure_error' and replaced_by='<attempt_id>'."
+  },
+  "earlier_attempt_eligibility": [
+    {
+      "attempt_id": "task-a-reported-001",
+      "task": "a",
+      "config_id": "codex-gpt-6.2-sol",
+      "eligible": true,
+      "mode": "reported",
+      "evidence": "tasks/reservations/evidence/reported/001",
+      "reason": "Executed against frozen task-a-v1.0.0 starting revision 3380d1f5bd under 900s timeout and verified in isolated Linux CI."
+    },
+    {
+      "attempt_id": "task-a-pilot-001",
+      "task": "a",
+      "config_id": "codex-gpt-6.2-sol",
+      "eligible": false,
+      "mode": "pilot",
+      "evidence": "tasks/reservations/evidence/pilot.md",
+      "reason": "Pre-freeze smoke pilot; excluded from reported denominators."
+    },
+    {
+      "attempt_id": "task-c-pilot-c06",
+      "task": "c",
+      "config_id": "codex-gpt-6.2-sol",
+      "eligible": false,
+      "mode": "pilot",
+      "evidence": "tasks/billing/evidence/c06-pilot",
+      "reason": "C06 file-response pilot run; excluded from reported denominators."
+    }
+  ]
+}
