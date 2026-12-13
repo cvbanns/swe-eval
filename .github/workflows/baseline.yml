@@ -1,4 +1,4 @@
-name: Task A baseline
+name: Starter baseline tests
 on: [push, pull_request]
 permissions:
   contents: read
@@ -7,13 +7,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Run visible tests in Linux container
+      - name: Run Task A starter visible tests in Linux container
         run: |
           df -h .
           docker run --rm --network none \
             --mount "type=bind,source=$PWD/tasks/reservations/starter,target=/starter,readonly" \
+            --workdir /starter python:3.13.7-slim-bookworm \
+            python -B -m unittest discover -s tests -v
+      - name: Run Task B starter visible tests in Linux container
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$PWD/tasks/routing/starter,target=/starter,readonly" \
+            --workdir /starter python:3.13.7-slim-bookworm \
+            python -B -m unittest discover -s tests -v
+      - name: Run Task C starter visible tests in Linux container
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$PWD/tasks/billing/starter,target=/starter,readonly" \
             --workdir /starter python:3.13.7-slim-bookworm \
             python -B -m unittest discover -s tests -v

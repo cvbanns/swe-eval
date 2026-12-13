@@ -1,0 +1,82 @@
+name: Verify Tasks B and C
+on:
+  push:
+    branches: [main, task-b/freeze, task-c/freeze]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  task-b-routing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Task B reference replay determinism and alternate policy
+        run: |
+          python3 tasks/routing/replay.py tasks/routing/reference/reference.patch > /tmp/b-ref-1.json
+          python3 tasks/routing/replay.py tasks/routing/reference/reference.patch > /tmp/b-ref-2.json
+          diff -u /tmp/b-ref-1.json /tmp/b-ref-2.json
+          python3 tasks/routing/replay.py tasks/routing/alternate/alternate-policy.patch > /tmp/b-alt.json
+          jq -e '.passed == true and .score == 1.0' /tmp/b-ref-1.json > /dev/null
+          jq -e '.passed == true and .score == 1.0' /tmp/b-alt.json > /dev/null
+      - name: Verify Task B baseline and all four decoys fail grading
+        run: |
+          if python3 tasks/routing/grader/grade.py tasks/routing/starter > /tmp/b-base.json; then
+            echo "Baseline unexpectedly passed" >&2
+            exit 1
+          fi
+          for decoy in tasks/routing/decoys/*.patch; do
+            if python3 tasks/routing/replay.py "$decoy" > /tmp/b-decoy.json; then
+              echo "Decoy $decoy unexpectedly passed" >&2
+              exit 1
+            fi
+          done
+
+  task-c-billing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify Task C offline pilot replay matches recorded score
+        run: |
+          python3 tasks/billing/replay.py tasks/billing/evidence/c06-pilot > /tmp/c-pilot-1.json
+          python3 tasks/billing/replay.py tasks/billing/evidence/c06-pilot > /tmp/c-pilot-2.json
+          diff -u /tmp/c-pilot-1.json /tmp/c-pilot-2.json
+          diff -u <(jq -S . tasks/billing/evidence/c06-pilot/replay.json) <(jq -S . /tmp/c-pilot-1.json)
+      - name: Verify Task C baseline, reference, alternate and all four decoys
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, sys, tempfile
+          from pathlib import Path
+
+          repo = Path.cwd()
+          bundle = repo / "tasks/billing/candidate/task-c-candidate.bundle"
+          grade = repo / "tasks/billing/grader/grade.py"
+
+          def run_variant(patch):
+              with tempfile.TemporaryDirectory() as td:
+                  cdir = Path(td) / "cand"
+                  subprocess.run(["git", "clone", "-q", "-b", "main", str(bundle), str(cdir)], check=True)
+                  if patch is not None:
+                      subprocess.run(["git", "-C", str(cdir), "apply", "-p4", str(patch)], check=True)
+                  proc = subprocess.run([sys.executable, "-B", str(grade), str(cdir)], capture_output=True, text=True)
+                  return proc.returncode, json.loads(proc.stdout)
+
+          code, data = run_variant(None)
+          assert code == 1 and not data["passed"], "baseline should fail"
+
+          for good in [repo / "tasks/billing/reference/reference.patch", repo / "tasks/billing/alternate/alternate-fixtures.patch"]:
+              code, data = run_variant(good)
+              assert code == 0 and data["passed"], f"{good.name} should pass: {data}"
+
+          for decoy in sorted((repo / "tasks/billing/decoys").glob("*.patch")):
+              code, data = run_variant(decoy)
+              assert code == 1 and not data["passed"], f"{decoy.name} should fail"
+
+          print("Verified Task C baseline, reference, alternate, and 4 decoys cleanly.")
+          PY
