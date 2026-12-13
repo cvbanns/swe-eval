@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "starting_revision": "d736c34aba29d65c5ed35bccc6a3c34544ab33f7",
+  "bundle_sha256": "e7c5fdcfadd1e9d73bf92df04d4f77a9c7193749b6ed0e6f586c917a3458a51e",
+  "reference_repeats": 5,
+  "reference_identical_across_repeats": true,
+  "reference_score": 1.0,
+  "alternate_score": 1.0,
+  "live_agent_pilot_status": "pending_agent_run",
+  "note": "Offline credential-free replay verified across 5 identical reference runs and 1 alternate run; live-agent pilot attempts remain to be recorded separately."
+}
