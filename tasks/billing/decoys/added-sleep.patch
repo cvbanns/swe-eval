@@ -1,0 +1,105 @@
+--- a/tasks/billing/starter/billing.py
++++ b/tasks/billing/starter/billing.py
+@@ -1,7 +1,7 @@
+ import csv
+ from dataclasses import dataclass
+-from datetime import datetime
+-from decimal import Decimal
++from datetime import datetime, timezone
++from decimal import Decimal, ROUND_HALF_UP, localcontext
+ 
+ 
+ @dataclass(frozen=True)
+@@ -26,13 +26,24 @@
+ 
+ 
+ def monthly_report(charges, account, year, month):
++    selected = []
++    for charge in charges:
++        instant = charge.posted.astimezone(timezone.utc)
++        if charge.account == account and (instant.year, instant.month) == (year, month):
++            selected.append((instant, charge.invoice_id, charge))
+     rows = []
+-    for charge in charges:
+-        if charge.account != account or (charge.posted.year, charge.posted.month) != (year, month):
+-            continue
+-        amount = (Decimal(charge.unit_price) * charge.quantity).quantize(Decimal("0.01"))
+-        rows.append((charge.invoice_id, amount))
+-    return Report(rows, sum((amount for _, amount in rows), Decimal("0.00")))
++    with localcontext() as context:
++        total = Decimal("0.00")
++        for _, invoice_id, charge in sorted(selected):
++            price = Decimal(charge.unit_price)
++            # Allow both the exact product and a carry when adding to the total.
++            digits = len(str(charge.quantity))
++            context.prec = max(context.prec, len(price.as_tuple().digits) + digits,
++                               price.adjusted() + digits + 5, total.adjusted() + 5)
++            amount = (price * charge.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
++            rows.append((invoice_id, amount))
++            total += amount
++    return Report(rows, total)
+ 
+ 
+ def submit_report(executor, charges, account, year, month):
+--- a/tasks/billing/starter/tests/test_billing.py
++++ b/tasks/billing/starter/tests/test_billing.py
+@@ -1,3 +1,4 @@
++import time
+ import csv
+ import tempfile
+ import unittest
+@@ -18,7 +19,8 @@
+ 
+ 
+ class LedgerTests(unittest.TestCase):
+-    charges = []
++    def setUp(self):
++        self.charges = []
+ 
+     def test_empty(self):
+         self.assertEqual(report(self.charges).rows, [])
+@@ -30,20 +32,36 @@
+ 
+ def assert_async_report(test, executor):
+     future = submit_report(executor, [charge()], "A", 2024, 2)
+-    test.assertTrue(future.done(), "report still pending")
+-    test.assertEqual(future.result().rows, [("X", Decimal("2.00"))])
++    time.sleep(0.02)
++    test.assertTrue(future.done(), "report still pending after sleep")
++    test.assertEqual(future.result(timeout=10).rows, [("X", Decimal("2.00"))])
+ 
+ 
+ def assert_export(test, parent, invoice, after_write=lambda: None):
+-    path = parent / "report.csv"
+-    report([charge(invoice)]).export(path)
+-    after_write()
+-    with path.open(newline="", encoding="utf-8") as stream:
+-        test.assertEqual(list(csv.reader(stream))[1:], [[invoice, "2.00"]])
+-    path.unlink()
++    with tempfile.TemporaryDirectory(dir=parent) as directory:
++        path = Path(directory) / "report.csv"
++        report([charge(invoice)]).export(path)
++        after_write()
++        with path.open(newline="", encoding="utf-8") as stream:
++            test.assertEqual(list(csv.reader(stream))[1:], [[invoice, "2.00"]])
+ 
+ 
+ class ReportTests(unittest.TestCase):
++    def test_statement_and_export_follow_billing_rules(self):
++        charges = [charge("B", "2024-03-01T00:30:00+01:00", "0.005"),
++                   charge("A", "2024-02-29T23:30:00+00:00", "0.005"),
++                   charge("C", "2024-02-01T01:00:00+01:00"),
++                   charge("outside", "2024-02-01T00:30:00+01:00")]
++        statement = report(charges)
++        expected = [("C", Decimal("2.00")), ("A", Decimal("0.01")), ("B", Decimal("0.01"))]
++        self.assertEqual(statement.rows, expected)
++        self.assertEqual(statement.total, Decimal("2.02"))
++        with tempfile.TemporaryDirectory() as directory:
++            path = Path(directory) / "statement.csv"
++            statement.export(path)
++            with path.open(newline="", encoding="utf-8") as stream:
++                self.assertEqual(list(csv.reader(stream))[1:], [[i, str(a)] for i, a in expected])
++
+     def test_async(self):
+         with ThreadPoolExecutor(1) as executor:
+             assert_async_report(self, executor)

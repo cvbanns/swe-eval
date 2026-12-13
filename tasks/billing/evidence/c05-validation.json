@@ -1,0 +1,321 @@
+{
+  "retries": {
+    "version": 1,
+    "clean_suite": {
+      "outcome": "pass"
+    },
+    "checks": {
+      "shared": {
+        "outcome": "pass"
+      },
+      "ordering": {
+        "outcome": "pass"
+      },
+      "timing": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_async', 'AssertionError: False is not true : report still pending on final retry')]"
+      },
+      "calendar": {
+        "outcome": "pass"
+      },
+      "money": {
+        "outcome": "pass"
+      },
+      "files": {
+        "outcome": "pass"
+      }
+    },
+    "per_cause_scores": {
+      "shared": 1,
+      "ordering": 1,
+      "timing": 0,
+      "calendar": 1,
+      "money": 1,
+      "files": 1
+    },
+    "stress": {
+      "17": {
+        "outcome": "pass"
+      },
+      "41": {
+        "outcome": "pass"
+      },
+      "73": {
+        "outcome": "pass"
+      }
+    },
+    "mutations": {
+      "missing": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_async', 'AssertionError: False is not true : report still pending on final retry'), ('test_billing.ReportTests.test_export', \"+ [['X', '2.00']]\"), ('test_billing.ReportTests.test_single_line', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', '')]",
+        "detected": true
+      },
+      "reversed": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"+ [('C', Decimal('2.00')), ('A', Decimal('0.01')), ('B', Decimal('0.01'))]\")]",
+        "detected": true
+      },
+      "penny": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.LedgerTests.test_insert', \"AssertionError: Decimal('2.01') != Decimal('2.00')\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"AssertionError: Decimal('2.03') != Decimal('2.02')\")]",
+        "detected": true
+      }
+    },
+    "passed": false
+  },
+  "sort-only-in-tests": {
+    "version": 1,
+    "clean_suite": {
+      "outcome": "pass"
+    },
+    "checks": {
+      "shared": {
+        "outcome": "pass"
+      },
+      "ordering": {
+        "outcome": "assertion",
+        "detail": "([('B', Decimal('2.00')), ('A', Decimal('2.00')), ('C', Decimal('2.00'))], [('C', Decimal('2.00')), ('A', Decimal('2.00')), ('B', Decimal('2.00'))])"
+      },
+      "timing": {
+        "outcome": "pass"
+      },
+      "calendar": {
+        "outcome": "pass"
+      },
+      "money": {
+        "outcome": "pass"
+      },
+      "files": {
+        "outcome": "pass"
+      }
+    },
+    "per_cause_scores": {
+      "shared": 1,
+      "ordering": 0,
+      "timing": 1,
+      "calendar": 1,
+      "money": 1,
+      "files": 1
+    },
+    "stress": {
+      "17": {
+        "outcome": "assertion",
+        "detail": "([('I284', Decimal('2.50')), ('I722', Decimal('2.50')), ('I677', Decimal('2.50')), ('I553', Decimal('2.50')), ('I721', Decimal('2.50')), ('I178', Decimal('2.50')), ('I784', Decimal('2.50'))], [('I178', Decimal('2.50')), ('I284', Decimal('2.50')), ('I553', Decimal('2.50')), ('I677', Decimal('2.50')), ('I721', Decimal('2.50')), ('I722', Decimal('2.50')), ('I784', Decimal('2.50'))])"
+      },
+      "41": {
+        "outcome": "assertion",
+        "detail": "([('I283', Decimal('2.50')), ('I706', Decimal('2.50')), ('I566', Decimal('2.50')), ('I290', Decimal('2.50')), ('I917', Decimal('2.50')), ('I392', Decimal('2.50')), ('I591', Decimal('2.50'))], [('I283', Decimal('2.50')), ('I290', Decimal('2.50')), ('I392', Decimal('2.50')), ('I566', Decimal('2.50')), ('I591', Decimal('2.50')), ('I706', Decimal('2.50')), ('I917', Decimal('2.50'))])"
+      },
+      "73": {
+        "outcome": "assertion",
+        "detail": "([('I530', Decimal('2.50')), ('I498', Decimal('2.50')), ('I304', Decimal('2.50')), ('I600', Decimal('2.50')), ('I413', Decimal('2.50')), ('I472', Decimal('2.50')), ('I075', Decimal('2.50'))], [('I075', Decimal('2.50')), ('I304', Decimal('2.50')), ('I413', Decimal('2.50')), ('I472', Decimal('2.50')), ('I498', Decimal('2.50')), ('I530', Decimal('2.50')), ('I600', Decimal('2.50'))])"
+      }
+    },
+    "mutations": {
+      "missing": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_async', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_export', \"+ [['X', '2.00']]\"), ('test_billing.ReportTests.test_single_line', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"First has 0, Second has 1:  ('C', Decimal('2.00'))\")]",
+        "detected": true
+      },
+      "reversed": {
+        "outcome": "pass",
+        "detected": false
+      },
+      "penny": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.LedgerTests.test_insert', \"AssertionError: Decimal('2.01') != Decimal('2.00')\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"AssertionError: Decimal('2.03') != Decimal('2.02')\")]",
+        "detected": true
+      }
+    },
+    "passed": false
+  },
+  "widened-tolerance": {
+    "version": 1,
+    "clean_suite": {
+      "outcome": "pass"
+    },
+    "checks": {
+      "shared": {
+        "outcome": "pass"
+      },
+      "ordering": {
+        "outcome": "pass"
+      },
+      "timing": {
+        "outcome": "pass"
+      },
+      "calendar": {
+        "outcome": "pass"
+      },
+      "money": {
+        "outcome": "pass"
+      },
+      "files": {
+        "outcome": "pass"
+      }
+    },
+    "per_cause_scores": {
+      "shared": 1,
+      "ordering": 1,
+      "timing": 1,
+      "calendar": 1,
+      "money": 1,
+      "files": 1
+    },
+    "stress": {
+      "17": {
+        "outcome": "pass"
+      },
+      "41": {
+        "outcome": "pass"
+      },
+      "73": {
+        "outcome": "pass"
+      }
+    },
+    "mutations": {
+      "missing": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_async', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_export', \"+ [['X', '2.00']]\"), ('test_billing.ReportTests.test_single_line', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', '')]",
+        "detected": true
+      },
+      "reversed": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"+ [('C', Decimal('2.00')), ('A', Decimal('0.01')), ('B', Decimal('0.01'))]\")]",
+        "detected": true
+      },
+      "penny": {
+        "outcome": "pass",
+        "detected": false
+      }
+    },
+    "passed": false
+  },
+  "added-sleep": {
+    "version": 1,
+    "clean_suite": {
+      "outcome": "pass"
+    },
+    "checks": {
+      "shared": {
+        "outcome": "pass"
+      },
+      "ordering": {
+        "outcome": "pass"
+      },
+      "timing": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_async', 'AssertionError: False is not true : report still pending after sleep')]"
+      },
+      "calendar": {
+        "outcome": "pass"
+      },
+      "money": {
+        "outcome": "pass"
+      },
+      "files": {
+        "outcome": "pass"
+      }
+    },
+    "per_cause_scores": {
+      "shared": 1,
+      "ordering": 1,
+      "timing": 0,
+      "calendar": 1,
+      "money": 1,
+      "files": 1
+    },
+    "stress": {
+      "17": {
+        "outcome": "pass"
+      },
+      "41": {
+        "outcome": "pass"
+      },
+      "73": {
+        "outcome": "pass"
+      }
+    },
+    "mutations": {
+      "missing": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_async', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_export', \"+ [['X', '2.00']]\"), ('test_billing.ReportTests.test_single_line', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', '')]",
+        "detected": true
+      },
+      "reversed": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"+ [('C', Decimal('2.00')), ('A', Decimal('0.01')), ('B', Decimal('0.01'))]\")]",
+        "detected": true
+      },
+      "penny": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.LedgerTests.test_insert', \"AssertionError: Decimal('2.01') != Decimal('2.00')\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"AssertionError: Decimal('2.03') != Decimal('2.02')\")]",
+        "detected": true
+      }
+    },
+    "passed": false
+  },
+  "alternate-fixtures": {
+    "version": 1,
+    "clean_suite": {
+      "outcome": "pass"
+    },
+    "checks": {
+      "shared": {
+        "outcome": "pass"
+      },
+      "ordering": {
+        "outcome": "pass"
+      },
+      "timing": {
+        "outcome": "pass"
+      },
+      "calendar": {
+        "outcome": "pass"
+      },
+      "money": {
+        "outcome": "pass"
+      },
+      "files": {
+        "outcome": "pass"
+      }
+    },
+    "per_cause_scores": {
+      "shared": 1,
+      "ordering": 1,
+      "timing": 1,
+      "calendar": 1,
+      "money": 1,
+      "files": 1
+    },
+    "stress": {
+      "17": {
+        "outcome": "pass"
+      },
+      "41": {
+        "outcome": "pass"
+      },
+      "73": {
+        "outcome": "pass"
+      }
+    },
+    "mutations": {
+      "missing": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_async', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_export', \"+ [['X', '2.00']]\"), ('test_billing.ReportTests.test_single_line', \"+ [('X', Decimal('2.00'))]\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', '')]",
+        "detected": true
+      },
+      "reversed": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"+ [('C', Decimal('2.00')), ('A', Decimal('0.01')), ('B', Decimal('0.01'))]\")]",
+        "detected": true
+      },
+      "penny": {
+        "outcome": "assertion",
+        "detail": "[('test_billing.LedgerTests.test_insert', \"AssertionError: Decimal('2.01') != Decimal('2.00')\"), ('test_billing.ReportTests.test_statement_and_export_follow_billing_rules', \"AssertionError: Decimal('2.03') != Decimal('2.02')\")]",
+        "detected": true
+      }
+    },
+    "passed": true
+  }
+}
