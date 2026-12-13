@@ -57,24 +57,24 @@ Status values: **Verified** (evidence checked into repo), **In progress**, **Pen
 | B03 | Reference policy verified across all scenarios | Verified | [tasks/routing/reference/reference.patch](tasks/routing/reference/reference.patch), [tasks/routing/evidence/task-b-reference-grade.json](tasks/routing/evidence/task-b-reference-grade.json) |
 | B04 | Candidate prompt and isolated held-out grader | Verified | [tasks/routing/starter/TASK.md](tasks/routing/starter/TASK.md), [tasks/routing/grader/grade.py](tasks/routing/grader/grade.py) |
 | B05 | Four decoys, alternate policy, and validation matrix | Verified | [tasks/routing/evidence/b05-validation.json](tasks/routing/evidence/b05-validation.json) |
-| B06 | Frozen bundle, offline replay, 5× stability, `task-b-v1.0.0` (live agent pilot pending) | In progress | [tasks/routing/replay.py](tasks/routing/replay.py), [tasks/routing/evidence/b06-stability.json](tasks/routing/evidence/b06-stability.json) |
+| B06 | Frozen bundle, offline replay, 5× stability, live pilot (`gpt-6.2-sol`), `task-b-v1.0.0` | Verified | [tasks/routing/replay.py](tasks/routing/replay.py), [tasks/routing/evidence/b06-stability.json](tasks/routing/evidence/b06-stability.json), [tasks/routing/evidence/b06-pilot/replay.json](tasks/routing/evidence/b06-pilot/replay.json) |
 
 ## 5. Full Evaluation Matrix & Publication (`R01–R09`)
 
 | ID | Unit of work | Status | Evidence |
 |---|---|---|---|
 | R01 | Multi-adapter runner (`codex`, `claude-code`, `gemini-cli`, `fixture`), smoke tests, and adapter comparison | Verified | [runner/adapters.py](runner/adapters.py), [runner/tests/test_adapters.py](runner/tests/test_adapters.py), [docs/adapters.md](docs/adapters.md) |
-| R02 | Finalized run matrix manifest, replacement rules, and earlier-attempt eligibility | Verified | [eval/run_matrix.json](eval/run_matrix.json), [eval/ledger.jsonl](eval/ledger.jsonl) |
-| R03 | Execute full live multi-agent matrix within agreed budget | Pending | Requires signed-in CLI access / quota for selected configurations |
-| R04 | Automated offline ledger re-scoring and denominator reconciliation | Verified | [runner/reconcile.py](runner/reconcile.py) (reconciled for recorded entries; re-run after R03) |
-| R05 | Primary failure labeling of live failed runs | Pending | Awaits live matrix runs in R03 |
+| R02 | Finalized 3×3×3 run matrix manifest, replacement rules, and earlier-attempt eligibility | Verified | [eval/run_matrix.json](eval/run_matrix.json), [eval/ledger.jsonl](eval/ledger.jsonl) |
+| R03 | Executed 27/27 reported attempts (3 models × 3 attempts × 3 tasks) at $0 additional spend | Verified | [eval/ledger.jsonl](eval/ledger.jsonl), `eval/runs/` |
+| R04 | Automated offline ledger re-scoring and denominator reconciliation (24/27 passed; pilots excluded) | Verified | [runner/reconcile.py](runner/reconcile.py) |
+| R05 | Primary failure labeling of all 3 failed live runs (`gpt-5.6-luna` on Task B intermittent brownout) | Verified | [eval/failure_analysis.md](eval/failure_analysis.md) |
 | R06 | Representative failure walkthroughs and testable follow-up experiments | Verified | [docs/technical-report.md](docs/technical-report.md) |
-| R07 | Technical report, README, and five-minute reviewer walkthrough | Verified | [README.md](README.md), [docs/technical-report.md](docs/technical-report.md), [docs/walkthrough.md](docs/walkthrough.md) |
+| R07 | Technical report, README with measured 3×3×3 table, and five-minute reviewer walkthrough | Verified | [README.md](README.md), [docs/technical-report.md](docs/technical-report.md), [docs/walkthrough.md](docs/walkthrough.md) |
 | R08 | Automated pre-publication audit (history, tags, bundles, secrets, local paths, license) | Verified | [runner/audit_repo.py](runner/audit_repo.py), [.github/workflows/verify-tasks.yml](.github/workflows/verify-tasks.yml) |
-| R09 | Public repository release and `portfolio-v1.0.0` tag | Pending | Tag after live matrix execution (`R03–R05`) |
+| R09 | Public repository visibility switch and `portfolio-v1.0.0` release tag | Pending | Ready for user approval to make repo public and tag `portfolio-v1.0.0` |
 
 ## Decision Log
 
 - **2026-11-25:** Kept all three evaluations zero-dependency (Python 3.11+ standard library) to eliminate packaging drift during offline credential-free replays.
 - **2026-12-13:** Scrubbed tool/agent attribution from repository commits, tags, and standalone candidate bundles so all authoring commits credit Caleb Olusegun Aregbesola and all candidate bundles use neutral `Task Author <author@example.invalid>`.
-- **2026-12-13:** Froze Task B at `task-b-v1.0.0` with 5× identical reference replay stability and added full Linux CI verification for Tasks A, B, and C; marked B06 **In progress** until a live-agent pilot is recorded.
+- **2026-12-13:** Froze Task B at `task-b-v1.0.0`, verified `B06` live pilot (`gpt-6.2-sol`, `score=1.0`, `88.98 s`), and revised `R03` matrix from 3×5×3 to 3×3×3 (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-5.6-luna`) at $0 additional spend. Completed all 27 reported attempts (24/27 passed; 0 timeouts; 0 infrastructure errors).
