@@ -1,0 +1,164 @@
+"""Execute pending reported attempts from eval/run_matrix.json with stop-on-quota safety (R03)."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+RUNNER_DIR = Path(__file__).resolve().parent
+if str(RUNNER_DIR) not in sys.path:
+    sys.path.insert(0, str(RUNNER_DIR))
+
+import adapters  # noqa: E402
+
+
+ROOT = RUNNER_DIR.parent
+
+
+def grade_captured(task: str, capture_dir: Path) -> tuple[bool, float, dict]:
+    patch = capture_dir / "submission.patch"
+    if not patch.is_file() or patch.stat().st_size == 0:
+        return False, 0.0, {"passed": False, "score": 0.0, "detail": "empty_patch"}
+
+    if task == "a":
+        bundle = ROOT / "tasks/reservations/candidate/task-a-candidate.bundle"
+        with tempfile.TemporaryDirectory() as td:
+            cdir = Path(td) / "cand"
+            subprocess.run(["git", "clone", "-q", "-b", "main", str(bundle), str(cdir)], check=True)
+            ap = subprocess.run(["git", "-C", str(cdir), "apply", "--binary", str(patch)], capture_output=True, text=True)
+            if ap.returncode != 0:
+                return False, 0.0, {"passed": False, "score": 0.0, "detail": ap.stderr[-400:]}
+            proc = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "tasks/reservations/grader/grade.py"), str(cdir)],
+                capture_output=True,
+                text=True,
+            )
+            data = json.loads(proc.stdout)
+            return bool(data.get("passed")), float(data.get("score", 0.0)), data
+
+    if task == "b":
+        proc = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "tasks/routing/replay.py"), str(capture_dir)],
+            capture_output=True,
+            text=True,
+        )
+        data = json.loads(proc.stdout)
+        return bool(data.get("passed")), float(data.get("score", 0.0)), data
+
+    if task == "c":
+        proc = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "tasks/billing/replay.py"), str(capture_dir)],
+            capture_output=True,
+            text=True,
+        )
+        data = json.loads(proc.stdout)
+        causes = data.get("per_cause_scores", {})
+        score = round(sum(causes.values()) / len(causes), 4) if causes else (1.0 if data.get("passed") else 0.0)
+        return bool(data.get("passed")), score, data
+
+    raise ValueError(f"Unknown task: {task}")
+
+
+def load_ledger(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def append_ledger(path: Path, entry: dict) -> None:
+    with path.open("a", encoding="utf-8", newline="\n") as fp:
+        fp.write(json.dumps(entry) + "\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--matrix", type=Path, default=ROOT / "eval/run_matrix.json")
+    parser.add_argument("--ledger", type=Path, default=ROOT / "eval/ledger.jsonl")
+    parser.add_argument("--artifacts-root", type=Path, default=ROOT / "eval/runs")
+    parser.add_argument("--max-runs", type=int, default=30)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    matrix = json.loads(args.matrix.read_text(encoding="utf-8"))
+    entries = load_ledger(args.ledger)
+
+    completed_counts: Counter[tuple[str, str]] = Counter()
+    for e in entries:
+        if e.get("mode") == "reported" and e.get("status") != "infrastructure_error":
+            completed_counts[(e["task"], e["config_id"])] += 1
+
+    target = int(matrix["target_attempts_per_cell"])
+    timeout = int(matrix["per_run_timeout_seconds"])
+
+    planned: list[tuple[str, dict, int]] = []
+    for task in ("a", "b", "c"):
+        for cfg in matrix["configurations"]:
+            if cfg.get("status") != "active":
+                continue
+            done = completed_counts[(task, cfg["config_id"])]
+            for num in range(done + 1, target + 1):
+                planned.append((task, cfg, num))
+
+    if args.dry_run:
+        print(json.dumps({"pending_runs": len(planned), "plan": [(t, c["config_id"], n) for t, c, n in planned]}, indent=2))
+        return 0
+
+    executed = 0
+    consecutive_infra = 0
+    for task, cfg, num in planned:
+        if executed >= args.max_runs:
+            break
+        attempt_id = f"task-{task}-{cfg['config_id']}-{num:03d}"
+        out_dir = args.artifacts_root / attempt_id
+        if out_dir.exists():
+            shutil.rmtree(out_dir)
+
+        print(f"=== Running {attempt_id} ({cfg['adapter']} / {cfg['model']}) ===", flush=True)
+        manifest = adapters.execute_attempt(
+            adapter=cfg["adapter"],
+            task=task,
+            output=out_dir,
+            model=cfg["model"],
+            timeout_seconds=timeout,
+            mode="reported",
+        )
+        executed += 1
+
+        if manifest["status"] == "infrastructure_error":
+            consecutive_infra += 1
+            print(f"STOP/INFRA on {attempt_id}: {manifest.get('infrastructure_reason') or manifest.get('error')}", flush=True)
+            if manifest.get("infrastructure_reason") == "provider_auth_or_quota_exhaustion_before_completion" or consecutive_infra >= 2:
+                print("Halting batch per S02 stop condition.", flush=True)
+                return 2
+            continue
+
+        consecutive_infra = 0
+        passed, score, grade_data = grade_captured(task, out_dir)
+        (out_dir / "score.json").write_text(json.dumps(grade_data, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+        rel_evidence = out_dir.resolve().relative_to(ROOT.resolve()).as_posix()
+        record = {
+            "attempt_id": attempt_id,
+            "task": task,
+            "task_tag": matrix["tasks"][task]["frozen_tag"],
+            "config_id": cfg["config_id"],
+            "mode": "reported",
+            "status": manifest["status"],
+            "passed": passed,
+            "score": score,
+            "elapsed_seconds": manifest.get("elapsed_seconds"),
+            "evidence_path": rel_evidence,
+        }
+        append_ledger(args.ledger, record)
+        print(f"RESULT {attempt_id}: status={manifest['status']} passed={passed} score={score}", flush=True)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
