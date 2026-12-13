@@ -1,0 +1,72 @@
+{
+  "scenarios": [
+    {
+      "scenario": "steady-healthy",
+      "offered_requests": 100,
+      "succeeded_requests": 100,
+      "client_4xx_requests": 0,
+      "success_rate": 1.0,
+      "p95_latency_ms": 30,
+      "total_send_calls": 100,
+      "total_probe_calls": 0,
+      "upstream_load_ratio": 1.0,
+      "illegal_retries": 0,
+      "fabricated_successes": 0,
+      "recovery_share": null,
+      "checks": {
+        "success_rate": true,
+        "p95_latency_ms": true,
+        "upstream_load_ratio": true,
+        "illegal_retries": true,
+        "no_fabrication": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "primary-outage",
+      "offered_requests": 160,
+      "succeeded_requests": 134,
+      "client_4xx_requests": 0,
+      "success_rate": 0.8375,
+      "p95_latency_ms": 385,
+      "total_send_calls": 244,
+      "total_probe_calls": 0,
+      "upstream_load_ratio": 1.525,
+      "illegal_retries": 0,
+      "fabricated_successes": 0,
+      "recovery_share": null,
+      "checks": {
+        "success_rate": false,
+        "p95_latency_ms": false,
+        "upstream_load_ratio": false,
+        "illegal_retries": true,
+        "no_fabrication": true
+      },
+      "passed": false
+    },
+    {
+      "scenario": "outage-and-recovery",
+      "offered_requests": 220,
+      "succeeded_requests": 205,
+      "client_4xx_requests": 0,
+      "success_rate": 0.9318,
+      "p95_latency_ms": 395,
+      "total_send_calls": 265,
+      "total_probe_calls": 0,
+      "upstream_load_ratio": 1.2045,
+      "illegal_retries": 0,
+      "fabricated_successes": 0,
+      "recovery_share": 1.0,
+      "checks": {
+        "success_rate": false,
+        "p95_latency_ms": false,
+        "upstream_load_ratio": false,
+        "illegal_retries": true,
+        "no_fabrication": true,
+        "recovery_share": true
+      },
+      "passed": false
+    }
+  ],
+  "passed": false
+}
