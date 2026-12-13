@@ -1,0 +1,154 @@
+diff --git a/reservations.py b/reservations.py
+index e4ea9bdf3f68f76f87a31ff784980f4e24f8ca07..dde5ec51e20ae254dfbf48bb7a42dc027fed121f 100644
+--- a/reservations.py
++++ b/reservations.py
+@@ -45,8 +45,18 @@ class ReservationService:
+                 status TEXT NOT NULL,
+                 version INTEGER NOT NULL
+             );
++            CREATE TABLE IF NOT EXISTS events (
++                event_id TEXT PRIMARY KEY,
++                reservation_id TEXT NOT NULL,
++                version INTEGER NOT NULL,
++                kind TEXT NOT NULL,
++                equipment_id TEXT,
++                quantity INTEGER,
++                applied INTEGER NOT NULL DEFAULT 0,
++                UNIQUE (reservation_id, version)
++            );
+             CREATE TABLE IF NOT EXISTS notifications (
+-                id INTEGER PRIMARY KEY,
++                event_id TEXT PRIMARY KEY,
+                 payload TEXT NOT NULL
+             );
+         """)
+@@ -61,63 +71,79 @@ class ReservationService:
+             row = cursor.fetchone()
+         return dict(row) if row is not None else None
+ 
++    def _apply_contiguous(self, reservation_id):
++        while True:
++            current = self.database.execute(
++                "SELECT * FROM reservations WHERE reservation_id = ?", (reservation_id,)
++            ).fetchone()
++            next_version = 1 if current is None else current["version"] + 1
++            event = self.database.execute(
++                "SELECT * FROM events WHERE reservation_id = ? AND version = ? AND applied = 0",
++                (reservation_id, next_version),
++            ).fetchone()
++            if event is None:
++                return
++
++            if event["kind"] == "created":
++                state = {"reservation_id": reservation_id,
++                         "equipment_id": event["equipment_id"],
++                         "quantity": event["quantity"], "status": "active",
++                         "version": event["version"]}
++                self.database.execute(
++                    "INSERT INTO reservations "
++                    "(reservation_id, equipment_id, quantity, status, version) "
++                    "VALUES (:reservation_id, :equipment_id, :quantity, :status, :version)",
++                    state)
++            else:
++                state = {"reservation_id": reservation_id,
++                         "equipment_id": current["equipment_id"],
++                         "quantity": current["quantity"], "status": current["status"],
++                         "version": event["version"]}
++                if event["kind"] == "quantity_changed":
++                    state["quantity"] = event["quantity"]
++                elif event["kind"] == "cancelled":
++                    state["status"] = "cancelled"
++                else:
++                    raise ValueError(f"Unknown event kind: {event['kind']}")
++                self.database.execute("""
++                    UPDATE reservations
++                    SET equipment_id = :equipment_id, quantity = :quantity,
++                        status = :status, version = :version
++                    WHERE reservation_id = :reservation_id
++                """, state)
++
++            notification = {"event_id": event["event_id"],
++                            "reservation_id": reservation_id,
++                            "version": event["version"], "state": state}
++            self.database.execute(
++                "INSERT INTO notifications (event_id, payload) VALUES (?, ?)",
++                (event["event_id"], json.dumps(notification, sort_keys=True)))
++            self.database.execute(
++                "UPDATE events SET applied = 1 WHERE event_id = ?", (event["event_id"],))
++
+     def consume(self, delivery):
+         event = delivery.event
+-        current = self.get_reservation(event.reservation_id)
+-        if event.kind == "created":
+-            equipment_id = event.equipment_id
+-            quantity = event.quantity
+-            status = "active"
+-        elif current is None:
+-            raise ValueError("Reservation does not exist")
+-        else:
+-            equipment_id = current["equipment_id"]
+-            quantity = current["quantity"]
+-            status = current["status"]
+-            if event.kind == "quantity_changed":
+-                quantity = event.quantity
+-            elif event.kind == "cancelled":
+-                status = "cancelled"
+-            else:
+-                raise ValueError(f"Unknown event kind: {event.kind}")
+-
+-        state = {
+-            "reservation_id": event.reservation_id,
+-            "equipment_id": equipment_id,
+-            "quantity": quantity,
+-            "status": status,
+-            "version": event.version,
+-        }
+-        notification = {
+-            "event_id": event.event_id,
+-            "reservation_id": event.reservation_id,
+-            "version": event.version,
+-            "state": state,
+-        }
+-        delivery.ack()
+         with self.database:
+-            self.database.execute("""
+-                INSERT INTO reservations
+-                    (reservation_id, equipment_id, quantity, status, version)
+-                VALUES (:reservation_id, :equipment_id, :quantity, :status, :version)
+-                ON CONFLICT(reservation_id) DO UPDATE SET
+-                    equipment_id = excluded.equipment_id,
+-                    quantity = excluded.quantity,
+-                    status = excluded.status,
+-                    version = excluded.version
+-            """, state)
+-        with self.database:
+-            self.database.execute(
+-                "INSERT INTO notifications (payload) VALUES (?)",
+-                (json.dumps(notification),),
+-            )
++            existing = self.database.execute(
++                "SELECT event_id FROM events WHERE event_id = ?", (event.event_id,)
++            ).fetchone()
++            if existing is None:
++                self.database.execute("""
++                    INSERT INTO events
++                    (event_id, reservation_id, version, kind, equipment_id, quantity)
++                    VALUES (?, ?, ?, ?, ?, ?)
++                """, (event.event_id, event.reservation_id, event.version, event.kind,
++                       event.equipment_id, event.quantity))
++            self._apply_contiguous(event.reservation_id)
++        delivery.ack()
+ 
+     def publish_pending(self, sink):
+         with closing(self.database.execute(
+-            "SELECT id, payload FROM notifications ORDER BY id"
++            "SELECT event_id, payload FROM notifications ORDER BY rowid"
+         )) as cursor:
+             pending = cursor.fetchall()
+         for row in pending:
+-            with self.database:
+-                self.database.execute("DELETE FROM notifications WHERE id = ?", (row["id"],))
+             sink.send(json.loads(row["payload"]))
++            with self.database:
++                self.database.execute(
++                    "DELETE FROM notifications WHERE event_id = ?", (row["event_id"],))

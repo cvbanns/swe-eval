@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "mode": "reported",
+  "adapter": "codex",
+  "task": "a",
+  "task_tag": "task-a-v1.0.0",
+  "starting_revision": "3380d1f5bdc3dc7e4972a220b5ccaae7836f89dd",
+  "requested_model": "gpt-6.2-sol",
+  "timeout_seconds": 900,
+  "max_budget_usd": null,
+  "max_turns": null,
+  "started_at": "2026-12-13T07:21:04.381599+00:00",
+  "status": "completed",
+  "adapter_sha256": "9acd9623e867405832127e710295a98961b4b7a3e028a77f8ae87efd90c63fb7",
+  "exit_code": 0,
+  "elapsed_seconds": 51.881,
+  "patch_sha256": "359914807aa0a7a2da8c3cb1601ead13e125016bc80a572eab84cb82b0cf45b0"
+}

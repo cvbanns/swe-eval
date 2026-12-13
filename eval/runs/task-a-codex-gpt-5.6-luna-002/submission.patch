@@ -1,0 +1,154 @@
+diff --git a/reservations.py b/reservations.py
+index e4ea9bdf3f68f76f87a31ff784980f4e24f8ca07..ed6a458d68ba5ae1ecbf96ac71468accc32b0329 100644
+--- a/reservations.py
++++ b/reservations.py
+@@ -45,8 +45,18 @@ class ReservationService:
+                 status TEXT NOT NULL,
+                 version INTEGER NOT NULL
+             );
++            CREATE TABLE IF NOT EXISTS events (
++                event_id TEXT PRIMARY KEY,
++                reservation_id TEXT NOT NULL,
++                version INTEGER NOT NULL,
++                kind TEXT NOT NULL,
++                equipment_id TEXT,
++                quantity INTEGER,
++                applied INTEGER NOT NULL DEFAULT 0,
++                UNIQUE (reservation_id, version)
++            );
+             CREATE TABLE IF NOT EXISTS notifications (
+-                id INTEGER PRIMARY KEY,
++                event_id TEXT PRIMARY KEY,
+                 payload TEXT NOT NULL
+             );
+         """)
+@@ -63,39 +73,64 @@ class ReservationService:
+ 
+     def consume(self, delivery):
+         event = delivery.event
+-        current = self.get_reservation(event.reservation_id)
+-        if event.kind == "created":
+-            equipment_id = event.equipment_id
+-            quantity = event.quantity
+-            status = "active"
+-        elif current is None:
+-            raise ValueError("Reservation does not exist")
+-        else:
+-            equipment_id = current["equipment_id"]
+-            quantity = current["quantity"]
+-            status = current["status"]
+-            if event.kind == "quantity_changed":
+-                quantity = event.quantity
+-            elif event.kind == "cancelled":
+-                status = "cancelled"
+-            else:
+-                raise ValueError(f"Unknown event kind: {event.kind}")
+-
+-        state = {
+-            "reservation_id": event.reservation_id,
+-            "equipment_id": equipment_id,
+-            "quantity": quantity,
+-            "status": status,
+-            "version": event.version,
+-        }
+-        notification = {
+-            "event_id": event.event_id,
+-            "reservation_id": event.reservation_id,
+-            "version": event.version,
+-            "state": state,
+-        }
+-        delivery.ack()
+         with self.database:
++            self.database.execute("""
++                INSERT OR IGNORE INTO events
++                    (event_id, reservation_id, version, kind, equipment_id, quantity)
++                VALUES (?, ?, ?, ?, ?, ?)
++                """,
++                (event.event_id, event.reservation_id, event.version, event.kind,
++                 event.equipment_id, event.quantity),
++            )
++            self._drain(event.reservation_id)
++        # The broker is told only after the event (and any newly applicable
++        # successors) is durable.
++        delivery.ack()
++
++    def _drain(self, reservation_id):
++        """Apply every stored event in the contiguous prefix for a reservation."""
++        while True:
++            current = self.database.execute(
++                "SELECT * FROM reservations WHERE reservation_id = ?",
++                (reservation_id,),
++            ).fetchone()
++            expected = 1 if current is None else current["version"] + 1
++            event = self.database.execute(
++                """SELECT * FROM events
++                   WHERE reservation_id = ? AND version = ? AND applied = 0""",
++                (reservation_id, expected),
++            ).fetchone()
++            if event is None:
++                return
++
++            if current is None:
++                equipment_id = event["equipment_id"]
++                quantity = event["quantity"]
++                status = "active"
++            else:
++                equipment_id = current["equipment_id"]
++                quantity = current["quantity"]
++                status = current["status"]
++                if event["kind"] == "quantity_changed":
++                    quantity = event["quantity"]
++                elif event["kind"] == "cancelled":
++                    status = "cancelled"
++                else:
++                    raise ValueError(f"Unknown event kind: {event['kind']}")
++
++            state = {
++                "reservation_id": reservation_id,
++                "equipment_id": equipment_id,
++                "quantity": quantity,
++                "status": status,
++                "version": event["version"],
++            }
++            notification = {
++                "event_id": event["event_id"],
++                "reservation_id": reservation_id,
++                "version": event["version"],
++                "state": state,
++            }
+             self.database.execute("""
+                 INSERT INTO reservations
+                     (reservation_id, equipment_id, quantity, status, version)
+@@ -106,18 +141,26 @@ class ReservationService:
+                     status = excluded.status,
+                     version = excluded.version
+             """, state)
+-        with self.database:
+             self.database.execute(
+-                "INSERT INTO notifications (payload) VALUES (?)",
+-                (json.dumps(notification),),
++                "INSERT OR IGNORE INTO notifications (event_id, payload) VALUES (?, ?)",
++                (event["event_id"], json.dumps(notification)),
++            )
++            self.database.execute(
++                "UPDATE events SET applied = 1 WHERE event_id = ?",
++                (event["event_id"],),
+             )
+ 
+     def publish_pending(self, sink):
+         with closing(self.database.execute(
+-            "SELECT id, payload FROM notifications ORDER BY id"
++            "SELECT event_id, payload FROM notifications ORDER BY rowid"
+         )) as cursor:
+             pending = cursor.fetchall()
+         for row in pending:
+-            with self.database:
+-                self.database.execute("DELETE FROM notifications WHERE id = ?", (row["id"],))
+             sink.send(json.loads(row["payload"]))
++            # Sending first intentionally permits a retry if the process dies
++            # between the sink accepting the notification and this commit.
++            with self.database:
++                self.database.execute(
++                    "DELETE FROM notifications WHERE event_id = ?",
++                    (row["event_id"],),
++                )

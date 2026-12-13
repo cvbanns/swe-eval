@@ -1,0 +1,18 @@
+{
+  "schema_version": 2,
+  "mode": "reported",
+  "adapter": "codex",
+  "task": "a",
+  "task_tag": "task-a-v1.0.0",
+  "starting_revision": "3380d1f5bdc3dc7e4972a220b5ccaae7836f89dd",
+  "requested_model": "gpt-5.6-luna",
+  "timeout_seconds": 900,
+  "max_budget_usd": null,
+  "max_turns": null,
+  "started_at": "2026-12-13T07:29:00.779642+00:00",
+  "status": "completed",
+  "adapter_sha256": "9acd9623e867405832127e710295a98961b4b7a3e028a77f8ae87efd90c63fb7",
+  "exit_code": 0,
+  "elapsed_seconds": 107.724,
+  "patch_sha256": "acb9191bfb30dfcf5315de8748a5d19cea5397c6a51b8f891ff3bfa2936902c5"
+}
