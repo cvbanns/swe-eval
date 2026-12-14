@@ -4,7 +4,7 @@ Every adapter is a declarative JSON spec in runner/adapter-specs/ describing how
 start one agent CLI: its argument template, the environment variables to strip,
 how its sandbox is chosen per host OS, and how to probe its version. This module
 renders those specs, prepares the pinned candidate checkout, enforces the
-wall-clock cap through local_agent.run_agent, and captures the submission patch
+wall-clock cap (run_agent: Windows Job Object or POSIX process group), and captures the submission patch
 and a schema-3 manifest. Adding an agent means adding a spec file, not code; the
 generic ``command`` spec runs any program with the prompt as its only argument.
 
@@ -22,12 +22,12 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
-
-from local_agent import run_agent
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -276,6 +276,52 @@ def _docker_version() -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return proc.stdout.strip() or None
+
+
+def run_agent(command, checkout, env, seconds, stdout=None, stderr=None) -> dict:
+    """Run the agent command in the checkout under a hard wall-clock cap.
+
+    The process and everything it spawns are killed together at the cap: on Windows the
+    child is placed in a Job Object that TerminateJobObject ends, elsewhere it leads a
+    new session whose process group receives SIGKILL. Exit status 124 marks a timeout.
+    """
+    started = time.monotonic()
+    with subprocess.Popen(command, cwd=checkout, env=env, stdin=subprocess.DEVNULL,
+                          stdout=stdout, stderr=stderr,
+                          start_new_session=os.name != "nt") as process:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel.CreateJobObjectW.restype = wintypes.HANDLE
+            kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+            kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+            kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+            job = kernel.CreateJobObjectW(None, None)
+            if not job or not kernel.AssignProcessToJobObject(job, int(process._handle)):
+                error = ctypes.get_last_error()
+                process.kill()
+                if job:
+                    kernel.CloseHandle(job)
+                raise ctypes.WinError(error)
+        try:
+            code = process.wait(timeout=seconds)
+            status = "completed" if code == 0 else "agent_error"
+        except subprocess.TimeoutExpired:
+            if os.name == "nt":
+                if not kernel.TerminateJobObject(job, 124):
+                    raise ctypes.WinError(ctypes.get_last_error())
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=10)
+            code, status = 124, "timeout"
+        finally:
+            if os.name == "nt":
+                kernel.CloseHandle(job)
+    result = dict(status=status, exit_code=code, timeout_seconds=seconds,
+                  elapsed_seconds=round(time.monotonic() - started, 3))
+    print(json.dumps(result), flush=True)
+    return result
 
 
 def _render(template: str, values: dict[str, str | None]) -> str:

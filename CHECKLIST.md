@@ -30,7 +30,7 @@ Status values: **Verified** (evidence checked into repo), **In progress**, **Pen
 | ID | Unit of work | Status | Evidence |
 |---|---|---|---|
 | H01 | Audited standalone candidate bundle | Verified | [tasks/reservations/candidate/README.md](tasks/reservations/candidate/README.md) |
-| H02–H03 | Local agent launcher, timeout enforcement, manifest/patch capture | Verified | [runner/local_agent.py](runner/local_agent.py) |
+| H02–H03 | Agent launch, timeout enforcement, manifest/patch capture | Verified | [runner/adapters.py](runner/adapters.py) (the original single-vendor launcher `runner/local_agent.py` is retired; it remains in tag `task-a-v1.0.0`, from which [runner/reported.py](runner/reported.py) still reads it) |
 | H04–H05 | Isolated Linux grading and credential-free re-score command | Verified | [runner/rescore.py](runner/rescore.py), [.github/workflows/replay.yml](.github/workflows/replay.yml) |
 | H06 | Pilot log and capture findings | Verified | [tasks/reservations/evidence/pilot.md](tasks/reservations/evidence/pilot.md) |
 | H07 | Frozen `task-a-v1.0.0` tag and reported attempt 001 | Verified | [tasks/reservations/evidence/reported/001/manifest.json](tasks/reservations/evidence/reported/001/manifest.json) |

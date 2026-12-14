@@ -9,7 +9,7 @@
 ## 2. Run Budget, Limits, and Stop Conditions (`S02`)
 
 - **Target full matrix:** Up to 3 agent configurations × 5 reported attempts × 3 tasks = 45 reported attempts. Pilot attempts are tracked separately and excluded from reported denominators.
-- **Per-run wall-clock timeout:** 900 seconds (`timeout_seconds = 900`), enforced by OS process-group / Windows job termination in `runner/local_agent.py`.
+- **Per-run wall-clock timeout:** 900 seconds (`timeout_seconds = 900`), enforced by OS process-group / Windows job termination in `runner/adapters.py` (`run_agent`); in container mode the runner also removes the container.
 - **Spend and quota controls:**
   - Before starting a paid or quota-limited batch, confirm the per-batch cap and eligible model identifier.
   - Stop a batch immediately on authentication expiry, usage-limit exhaustion, or two consecutive infrastructure errors.
