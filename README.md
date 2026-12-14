@@ -13,7 +13,7 @@ Executed across **27 reported attempts** (3 models × 3 attempts × 3 tasks; 0 t
 | `gpt-5.6-luna` | **3 / 3** (`1.00`, 111.7 s) | **0 / 3** (`0.89`, 143.3 s) | **3 / 3** (`1.00`, 73.8 s) | **6 / 9** (66.7%) | 109.6 s |
 
 - **Key empirical finding:** On Task B (`tasks/routing`), all three `gpt-5.6-luna` attempts passed all 3 visible scenarios and 5/6 held-out scenarios, but consistently failed `heldout-intermittent-brownout` (`p95_latency_ms = 120–420 ms` vs. `95 ms` limit) due to resetting backoff or closing circuits after a single successful probe/response without multi-probe confirmation. See [eval/failure_analysis.md](eval/failure_analysis.md).
-- **Scope note:** Revised from 3×5×3 (45 attempts) to 3×3×3 (27 attempts) per [docs/policy.md](docs/policy.md). All three configurations ran under the same CLI harness; cross-harness comparisons (`claude-code`, `gemini-cli`) remain future work. Pilots (2 on Task A, 1 on Task B, 1 on Task C) are excluded from reported denominators.
+- **Scope note:** Revised from 3×5×3 (45 attempts) to 3×3×3 (27 attempts) per [docs/policy.md](docs/policy.md). All three configurations ran under the same CLI harness on Windows, where the runner passes `--sandbox danger-full-access` instead of the `workspace-write` mode used on Linux/macOS (see [docs/adapters.md](docs/adapters.md)); cross-harness comparisons (`claude-code`, `gemini-cli`) remain future work. Pilots (2 on Task A, 1 on Task B, 1 on Task C) are excluded from reported denominators.
 
 ## Grader Validation Portfolio
 

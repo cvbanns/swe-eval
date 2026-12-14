@@ -6,7 +6,7 @@
 
 | Adapter | CLI | Tool Access | Sandbox / Isolation | Native Spend/Turn Caps | Trace Format | Timeout Enforcement |
 |---|---|---|---|---|---|---|
-| `codex` | `codex` | Workspace shell + file edits | `--sandbox workspace-write --ephemeral` in fresh temp clone | None (account quota / wall-clock) | JSONL (`--json`) | Runner OS job/process-group kill (`900s`) |
+| `codex` | `codex` | Workspace shell + file edits | `--sandbox workspace-write --ephemeral` in fresh temp clone on Linux/macOS; **`--sandbox danger-full-access --ephemeral` on Windows** (all 27 reported runs), because `workspace-write` runs child shells under a separate Windows SID that locks the host user out of edited files during patch capture | None (account quota / wall-clock) | JSONL (`--json`) | Runner OS job/process-group kill (`900s`) |
 | `claude-code` | `claude` | Workspace shell + file edits | `--permission-mode acceptEdits` in fresh temp clone | `--max-budget-usd`, `--max-turns` | Stream JSON (`--output-format stream-json`) | Runner OS job/process-group kill (`900s`) |
 | `gemini-cli` | `gemini` | Workspace shell + file edits | Headless `--yolo` in fresh temp clone | None (account/API quota / wall-clock) | JSON (`--output-format json`) | Runner OS job/process-group kill (`900s`) |
 | `fixture` | `python` | Deterministic patch script (smoke tests only) | Fresh temp clone | N/A | JSONL | Runner OS job/process-group kill |
@@ -19,4 +19,4 @@ Every adapter shares the exact same boundary guarantees implemented in `runner/a
 2. **Hard wall-clock timeout:** Enforced externally via Windows Job Object or POSIX process group (`SIGKILL`) so runaway subprocesses cannot outlive the cap.
 3. **Uniform patch capture:** Uses an isolated `GIT_INDEX_FILE` to diff tracked edits, staged changes, and untracked files cleanly into `submission.patch` with SHA-256 verification.
 4. **Separate grading boundary:** Scoring always happens offline after the agent exits, using `runner/rescore.py`, `tasks/routing/replay.py`, or `tasks/billing/replay.py` without model credentials.
-5. **Explicit differences to disclose in reports:** Native cost/turn caps (`claude-code` supports `--max-budget-usd` / `--max-turns`), sandbox mechanisms (`codex` OS sandbox vs. temporary checkout), and trace granularity differ across CLIs and must be reported alongside results rather than collapsed into model-only claims.
+5. **Explicit differences to disclose in reports:** The reported 3×3×3 matrix was executed on Windows with the CLI's OS sandbox disabled (`danger-full-access`); isolation came only from the fresh temporary checkout and the wall-clock cap. Native cost/turn caps (`claude-code` supports `--max-budget-usd` / `--max-turns`), sandbox mechanisms (`codex` OS sandbox vs. temporary checkout), and trace granularity differ across CLIs and must be reported alongside results rather than collapsed into model-only claims.

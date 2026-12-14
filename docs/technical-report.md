@@ -35,7 +35,7 @@ All **27 reported attempts** (3 models × 3 attempts × 3 tasks) completed withi
 
 **Scope and interpretation boundaries:**
 - Sample size is 3 attempts per cell (revised from 5 per cell to fit the `$0` additional-spend cap).
-- All three models ran under the same Windows CLI harness (`codex-cli 0.174.0-alpha.17`, `-c approval_policy="never"`), holding the agent harness constant while varying the model. Differences across *other* CLI harnesses (`claude-code`, `gemini-cli`) have not yet been measured.
+- All three models ran under the same Windows CLI harness (`codex-cli 0.174.0-alpha.17`, `-c approval_policy="never"`, `--sandbox danger-full-access`), holding the agent harness constant while varying the model. The Windows runner disables the CLI's own OS sandbox because its `workspace-write` mode runs child shells under a separate Windows SID that blocked patch capture (`runner/adapters.py`); the agent was confined only by the fresh temporary checkout and the 900 s wall-clock cap, so these results are not comparable with `workspace-write` runs on Linux/macOS without re-running. Differences across *other* CLI harnesses (`claude-code`, `gemini-cli`) have not yet been measured.
 
 ## 4. Empirical Failure Analysis (`R05`) & Decoy Walkthroughs (`R06`)
 

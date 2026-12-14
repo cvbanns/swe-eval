@@ -13,7 +13,7 @@ Out of **27 reported attempts** in `eval/ledger.jsonl` (3 models × 3 tasks × 3
 ## Cross-Run Pattern & Confidence
 
 - **Consistency (high confidence):** All 3 independent runs of `gpt-5.6-luna` passed 100% of visible scenarios (`steady-healthy`, `primary-outage`, `outage-and-recovery`), proving the visible suite alone did not surface intermittent-brownout oscillation. By contrast, all 6 runs of `gpt-6.2-sol` (3/3) and `gpt-6.2-astra` (3/3) implemented damped multi-probe confirmation or tighter probe pacing and passed `heldout-intermittent-brownout` cleanly (`p95 <= 55 ms`).
-- **Scope note:** All 3 configurations used the same CLI harness (`codex-cli 0.174.0-alpha.17` on Windows with identical flags and 900 s timeout), so this 3/3 vs. 0/3 gap on `heldout-intermittent-brownout` is observed under a constant agent harness; testing additional CLI harnesses (`claude-code`, `gemini-cli`) remains future work.
+- **Scope note:** All 3 configurations used the same CLI harness (`codex-cli 0.174.0-alpha.17` on Windows with identical flags, `--sandbox danger-full-access`, and 900 s timeout), so this 3/3 vs. 0/3 gap on `heldout-intermittent-brownout` is observed under a constant agent harness; testing additional CLI harnesses (`claude-code`, `gemini-cli`) remains future work.
 
 ## Reproduce Any Failed Run Offline
 
