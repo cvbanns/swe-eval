@@ -54,6 +54,19 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(manifest["starting_revision"], adapters.TASK_SPECS["b"]["starting_revision"])
             self.assertTrue((out_dir / "submission.patch").stat().st_size > 0)
             self.assertTrue((out_dir / "trace.jsonl").stat().st_size > 0)
+            # Schema 3 harness provenance
+            self.assertEqual(manifest["schema_version"], 3)
+            self.assertEqual(manifest["executable"], Path(sys.executable).name)
+            self.assertEqual(manifest["command"][0], Path(sys.executable).name)
+            self.assertTrue(manifest["cli_version"].startswith("Python "))
+            self.assertEqual(manifest["sandbox_mode"], adapters.ADAPTER_SPECS["fixture"].sandbox_mode)
+            self.assertIn(manifest["host"]["os"], {"Windows", "Linux", "Darwin"})
+            self.assertIn("runner_revision", manifest)
+
+    def test_effective_sandbox_mode_is_platform_dependent_for_codex(self) -> None:
+        mode = adapters.effective_sandbox_mode("codex")
+        self.assertEqual(mode, "danger-full-access" if sys.platform == "win32" else "workspace-write")
+        self.assertIn(mode, adapters.build_command("codex", "codex"))
 
     def test_fixture_enforces_wall_clock_timeout(self) -> None:
         with tempfile.TemporaryDirectory() as td:

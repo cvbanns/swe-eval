@@ -20,3 +20,18 @@ Every adapter shares the exact same boundary guarantees implemented in `runner/a
 3. **Uniform patch capture:** Uses an isolated `GIT_INDEX_FILE` to diff tracked edits, staged changes, and untracked files cleanly into `submission.patch` with SHA-256 verification.
 4. **Separate grading boundary:** Scoring always happens offline after the agent exits, using `runner/rescore.py`, `tasks/routing/replay.py`, or `tasks/billing/replay.py` without model credentials.
 5. **Explicit differences to disclose in reports:** The reported 3×3×3 matrix was executed on Windows with the CLI's OS sandbox disabled (`danger-full-access`); isolation came only from the fresh temporary checkout and the wall-clock cap. Native cost/turn caps (`claude-code` supports `--max-budget-usd` / `--max-turns`), sandbox mechanisms (`codex` OS sandbox vs. temporary checkout), and trace granularity differ across CLIs and must be reported alongside results rather than collapsed into model-only claims.
+
+## Manifest Schema 3 · Harness Provenance
+
+Every `manifest.json` written by `runner/adapters.py` now records, in addition to the schema-2 fields, what produced the attempt so that harness claims can be checked from evidence rather than prose:
+
+| Field | Meaning |
+|---|---|
+| `executable` | File name of the agent CLI (or the Python interpreter for `fixture`); paths are deliberately omitted so manifests never reveal host directories. |
+| `cli_version` | First line of `<cli> --version` at launch time. |
+| `command` | The exact argument vector the runner executed, prompt included, with the executable reduced to its file name. |
+| `sandbox_mode` | The confinement actually requested on this host (`danger-full-access` on Windows for `codex`, `workspace-write` elsewhere). |
+| `host` | `os`, `os_release`, `machine` and `python` of the machine that ran the agent. |
+| `runner_revision` / `runner_dirty` | Commit of this repository the runner ran from, and whether it had uncommitted edits. |
+
+The 27 reported attempts under `eval/runs/` were captured with schema 2 and therefore lack these fields; their harness is documented in the technical report instead. Submissions produced outside the runner should carry the same information, see [submission-protocol.md](submission-protocol.md).

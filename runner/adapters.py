@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -116,6 +117,39 @@ def resolve_executable(adapter: str, override: str | None = None) -> str | None:
     return None
 
 
+def effective_sandbox_mode(adapter: str) -> str:
+    """The confinement the agent process actually runs under on this host."""
+    if adapter == "codex":
+        # On Windows, workspace-write runs child shells under a separate sandbox SID
+        # that locks the host user out of modified files during patch extraction.
+        return "danger-full-access" if os.name == "nt" else "workspace-write"
+    return ADAPTER_SPECS[adapter].sandbox_mode
+
+
+def cli_version(adapter: str, executable: str) -> str | None:
+    """First line of `<cli> --version`, or the interpreter version for the fixture adapter."""
+    if adapter == "fixture":
+        return f"Python {platform.python_version()}"
+    try:
+        proc = subprocess.run([executable, "--version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in (proc.stdout + "\n" + proc.stderr).splitlines():
+        if line.strip():
+            return line.strip()
+    return None
+
+
+def runner_revision() -> dict[str, object]:
+    """Commit of this repository the runner was executed from, and whether it had local edits."""
+    try:
+        rev = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+        dirty = bool(subprocess.check_output(["git", "-C", str(ROOT), "status", "--porcelain"], text=True).strip())
+    except (OSError, subprocess.SubprocessError):
+        return {"runner_revision": None, "runner_dirty": None}
+    return {"runner_revision": rev, "runner_dirty": dirty}
+
+
 def build_command(
     adapter: str,
     executable: str,
@@ -127,9 +161,7 @@ def build_command(
     fixture_sleep: float = 0.0,
 ) -> list[str]:
     if adapter == "codex":
-        # On Windows, workspace-write runs child shells under a separate sandbox SID
-        # that locks the host user out of modified files during patch extraction.
-        sandbox_mode = "danger-full-access" if os.name == "nt" else "workspace-write"
+        sandbox_mode = effective_sandbox_mode(adapter)
         cmd = [
             executable,
             "exec",
@@ -272,7 +304,7 @@ def execute_attempt(
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     manifest: dict = {
-        "schema_version": 2,
+        "schema_version": 3,
         "mode": mode,
         "adapter": adapter,
         "task": task,
@@ -285,6 +317,20 @@ def execute_attempt(
         "started_at": datetime.now(timezone.utc).isoformat(),
         "status": "starting",
         "adapter_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        # Harness provenance (schema 3): everything needed to state, from evidence alone,
+        # which tool, version, confinement and host produced this attempt.
+        # Names only, never host paths: committed manifests must not reveal user directories.
+        "executable": Path(executable).name,
+        "cli_version": cli_version(adapter, executable),
+        "command": [Path(cmd[0]).name, *cmd[1:]],
+        "sandbox_mode": effective_sandbox_mode(adapter),
+        "host": {
+            "os": platform.system(),
+            "os_release": platform.release(),
+            "machine": platform.machine(),
+            "python": platform.python_version(),
+        },
+        **runner_revision(),
     }
     manifest_path = output / "manifest.json"
 
