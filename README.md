@@ -45,6 +45,7 @@ python3 runner/reconcile.py --verify-offline
 
 - **Technical report & five-minute walkthrough:** [docs/technical-report.md](docs/technical-report.md) · [docs/walkthrough.md](docs/walkthrough.md)
 - **Failure analysis (`R05`):** [eval/failure_analysis.md](eval/failure_analysis.md)
+- **Evaluate any agent (submission protocol):** [docs/submission-protocol.md](docs/submission-protocol.md) · [runner/capture_patch.py](runner/capture_patch.py)
 - **Adapters & run matrix:** [docs/adapters.md](docs/adapters.md) · [eval/run_matrix.json](eval/run_matrix.json) · [eval/ledger.jsonl](eval/ledger.jsonl)
 - **Progress & decisions:** [CHECKLIST.md](CHECKLIST.md)
 - **Budget, environment & versioning policy:** [docs/policy.md](docs/policy.md)
