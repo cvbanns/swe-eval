@@ -1,0 +1,30 @@
+{
+  "name": "mini-swe-agent",
+  "cli": "mini",
+  "tool_access": "bash commands in the checkout (one subshell per action)",
+  "sandbox_mode": "none of its own; isolated temp checkout, or the runner's container",
+  "container_sandbox_mode": "container is the confinement",
+  "supports_budget_flag": true,
+  "supports_json_trace": true,
+  "trace_format": "trajectory JSON written to {output_dir}/trajectory.json (mini-swe-agent-1.1); console log in trace.jsonl",
+  "notes": "Open-source (MIT), model-agnostic agent from the SWE-agent authors. The model is a LiteLLM name such as openai/<model>, anthropic/<model>, gemini/<model>, openrouter/<model>, ollama/<model> or hosted_vllm/<model>, so one adapter separates the model from any vendor's scaffolding. Credentials come from the provider's usual variables (OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, ...), which container mode forwards by name. -y runs without confirmations, --exit-immediately stops at the agent's own submit; -l maps the runner's budget cap, agent.step_limit its turn cap. Installed in runner/container/Dockerfile.",
+  "argv": [
+    "{executable}", "-y", "--exit-immediately", "-c", "mini.yaml",
+    "-o", "{output_dir}/trajectory.json",
+    {"when": "model", "args": ["-m", "{model}"]},
+    {"when": "max_budget_usd", "args": ["-l", "{max_budget_usd}"]},
+    {"when": "max_turns", "args": ["-c", "agent.step_limit={max_turns}"]},
+    "-t", "{prompt}"
+  ],
+  "env_remove": [],
+  "env_set": {"MSWEA_CONFIGURED": "1"},
+  "container_env_pass": [
+    "MSWEA_MODEL_NAME", "MSWEA_COST_TRACKING", "MSWEA_GLOBAL_COST_LIMIT",
+    "OPENAI_API_KEY", "OPENAI_API_BASE", "OPENAI_BASE_URL",
+    "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY",
+    "AZURE_API_KEY", "AZURE_API_BASE", "AZURE_API_VERSION",
+    "GROQ_API_KEY", "MISTRAL_API_KEY", "DEEPSEEK_API_KEY", "TOGETHER_API_KEY", "XAI_API_KEY",
+    "OLLAMA_API_BASE", "HOSTED_VLLM_API_BASE", "HOSTED_VLLM_API_KEY"
+  ],
+  "version_probe": ["--help"]
+}
