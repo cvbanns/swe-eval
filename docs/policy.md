@@ -24,6 +24,7 @@ Each evaluation is frozen under an immutable semantic tag before reported attemp
 - Task A (Equipment reservations): `task-a-v1.0.0` (`32a1e4ec1ea6a339f68dcff4bced595ddb8b52cf`)
 - Task B (Failover routing): `task-b-v1.0.0` (`9a5881646895e3ec9a777c31fc0a95f7faaaffa8`)
 - Task C (Billing report flaky suite): `task-c-v1.0.1` (`8f7088101d22f4ea3844cfba533939d4c46ce489`)
+  - `task-c-v1.0.2` (`50e0d19e63987f2ffac457d4a98e2873c0556581`): replay-packaging patch tag, `tasks/billing/replay.py` also accepts a bare patch file. Prompt, starter, visible tests and grading semantics are unchanged; the 27 reported attempts remain scored under `task-c-v1.0.1` and re-score identically under `task-c-v1.0.2`.
 - Portfolio release: `portfolio-v1.0.0` (bundles all three frozen task tags, runner revision `92806d2354d3e0f210bb5989c4313b0ea24340a5`, 27 reported runs, and failure analysis)
 
 **When to bump version and when to re-score vs. re-run:**
