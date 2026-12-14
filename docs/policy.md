@@ -8,7 +8,7 @@
 
 ## 2. Run Budget, Limits, and Stop Conditions (`S02`)
 
-- **Target full matrix:** Up to 3 agent configurations × 5 reported attempts × 3 tasks = 45 reported attempts. Pilot attempts are tracked separately and excluded from reported denominators.
+- **Target full matrix:** 3 agent configurations × 3 reported attempts × 3 tasks = 27 reported attempts (`target_attempts_per_cell = 3` in `eval/run_matrix.json`). The original plan of 3 × 5 × 3 = 45 was revised before the batch ran, to stay at $0 additional spend; see the README scope note. Pilot attempts are tracked separately and excluded from reported denominators.
 - **Per-run wall-clock timeout:** 900 seconds (`timeout_seconds = 900`), enforced by OS process-group / Windows job termination in `runner/adapters.py` (`run_agent`); in container mode the runner also removes the container.
 - **Spend and quota controls:**
   - Before starting a paid or quota-limited batch, confirm the per-batch cap and eligible model identifier.
