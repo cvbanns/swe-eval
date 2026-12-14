@@ -1,0 +1,4 @@
+# Patches and Git bundles must keep their exact bytes on every platform:
+# git apply rejects a patch whose line endings were converted on checkout.
+*.patch -text
+*.bundle binary
