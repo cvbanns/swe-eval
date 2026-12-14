@@ -15,5 +15,6 @@
     {"when": "max_turns", "args": ["--max-turns", "{max_turns}"]}
   ],
   "env_remove": [],
-  "version_probe": ["--version"]
+  "version_probe": ["--version"],
+  "container_env_pass": ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]
 }

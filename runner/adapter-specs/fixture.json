@@ -14,5 +14,6 @@
     {"when": "fixture_patch", "args": ["{fixture_patch}"]}
   ],
   "env_remove": [],
-  "version_probe": "interpreter"
+  "version_probe": "interpreter",
+  "container_env_pass": []
 }

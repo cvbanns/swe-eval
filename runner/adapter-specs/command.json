@@ -9,5 +9,6 @@
   "notes": "Generic adapter for any agent not listed here. Pass the program with --executable; it is started in the candidate checkout with the prompt as its single argument and must edit files in place. Everything it prints becomes trace.jsonl. Use this for IDE agents' CLIs, custom API loops, or wrapper scripts.",
   "argv": ["{executable}", "{prompt}"],
   "env_remove": [],
-  "version_probe": ["--version"]
+  "version_probe": ["--version"],
+  "container_env_pass": []
 }

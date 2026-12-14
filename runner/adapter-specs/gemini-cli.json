@@ -12,5 +12,6 @@
     {"when": "model", "args": ["--model", "{model}"]}
   ],
   "env_remove": [],
-  "version_probe": ["--version"]
+  "version_probe": ["--version"],
+  "container_env_pass": ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION", "GOOGLE_GENAI_USE_VERTEXAI"]
 }

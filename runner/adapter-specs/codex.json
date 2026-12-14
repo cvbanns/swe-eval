@@ -7,7 +7,7 @@
   "supports_budget_flag": false,
   "supports_json_trace": true,
   "trace_format": "JSONL (--json)",
-  "notes": "Uses signed-in ChatGPT account or explicit model slug; wall-clock timeout enforced by runner. On Windows, workspace-write runs child shells under a separate sandbox SID that locks the host user out of modified files during patch extraction, so danger-full-access is requested there and must be disclosed next to results.",
+  "notes": "Uses signed-in ChatGPT account or explicit model slug; wall-clock timeout enforced by runner. On Windows, workspace-write runs child shells under a separate sandbox SID that locks the host user out of modified files during patch extraction, so danger-full-access is requested there and must be disclosed next to results. In container mode the container is the confinement and danger-full-access is requested inside it; the CLI's own Linux sandbox is not relied upon.",
   "argv": [
     "{executable}", "exec", "--json", "--ephemeral", "--ignore-user-config",
     "--sandbox", "{sandbox_mode}", "-c", "approval_policy=\"never\"",
@@ -16,5 +16,7 @@
   ],
   "env_remove": ["OPENAI_API_KEY", "CODEX_API_KEY"],
   "version_probe": ["--version"],
-  "windows_fallback_glob": "OpenAI/Codex/bin/*/codex.exe"
+  "windows_fallback_glob": "OpenAI/Codex/bin/*/codex.exe",
+  "container_sandbox_mode": "danger-full-access",
+  "container_env_pass": ["CODEX_HOME"]
 }

@@ -83,6 +83,11 @@ def main() -> int:
     parser.add_argument("--private-traces-root", type=Path, help="optional directory outside repo for trace.jsonl and stderr.log")
     parser.add_argument("--task", choices=("a", "b", "c"), help="run only pending attempts for one task")
     parser.add_argument("--executable", help="program to run for configurations whose adapter has no CLI on PATH (e.g. the generic 'command' adapter)")
+    parser.add_argument("--container-image", help="run every agent inside this Linux image (see runner/container/Dockerfile) instead of on the host; a configuration may also carry 'container_image'")
+    parser.add_argument("--container-network", default="bridge", choices=("bridge", "none"), help="container network; agents need 'bridge' to reach a model API (default)")
+    parser.add_argument("--container-env", action="append", default=[], metavar="NAME", help="forward this host variable into the container by name, in addition to the adapter spec's list (repeatable)")
+    parser.add_argument("--container-memory", help="docker --memory limit, e.g. 4g")
+    parser.add_argument("--container-cpus", help="docker --cpus limit, e.g. 2")
     parser.add_argument("--max-runs", type=int, default=30)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -122,7 +127,15 @@ def main() -> int:
         if out_dir.exists():
             shutil.rmtree(out_dir)
 
-        print(f"=== Running {attempt_id} ({cfg['adapter']} / {cfg['model']}) ===", flush=True)
+        image = cfg.get("container_image") or args.container_image
+        container = adapters.ContainerConfig(
+            image=image,
+            network=args.container_network,
+            extra_env=tuple(args.container_env),
+            memory=args.container_memory,
+            cpus=args.container_cpus,
+        ) if image else None
+        print(f"=== Running {attempt_id} ({cfg['adapter']} / {cfg['model']}{' in ' + image if image else ''}) ===", flush=True)
         manifest = adapters.execute_attempt(
             adapter=cfg["adapter"],
             task=task,
@@ -131,14 +144,16 @@ def main() -> int:
             timeout_seconds=timeout,
             executable_override=cfg.get("executable") or args.executable,
             mode="reported",
+            container=container,
         )
         executed += 1
 
-        # Move raw traces/stderr out of committed evidence directory if private-traces-root is given.
+        # Move raw traces/stderr (and anything the agent wrote for the harness, such as a
+        # trajectory) out of the committed evidence directory if private-traces-root is given.
         if args.private_traces_root is not None:
             trace_dst = args.private_traces_root / attempt_id
             trace_dst.mkdir(parents=True, exist_ok=True)
-            for priv in ("trace.jsonl", "stderr.log"):
+            for priv in ("trace.jsonl", "stderr.log", "agent-output"):
                 src_f = out_dir / priv
                 if src_f.exists():
                     shutil.move(str(src_f), str(trace_dst / priv))

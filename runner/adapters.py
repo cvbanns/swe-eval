@@ -7,6 +7,10 @@ renders those specs, prepares the pinned candidate checkout, enforces the
 wall-clock cap through local_agent.run_agent, and captures the submission patch
 and a schema-3 manifest. Adding an agent means adding a spec file, not code; the
 generic ``command`` spec runs any program with the prompt as its only argument.
+
+Container mode (``ContainerConfig``) runs the same rendered command inside a Linux
+container with the checkout bind-mounted at /workspace, so every agent gets the
+same confinement on every host instead of whatever its vendor sandbox does.
 """
 from __future__ import annotations
 
@@ -58,7 +62,7 @@ DEFAULT_PROMPT = "Read TASK.md, implement the requested changes, and run the vis
 # Placeholders an argv template may use. Anything else in braces is left untouched,
 # so Python dict literals inside a fixture script survive rendering.
 PLACEHOLDERS = (
-    "executable", "prompt", "model", "sandbox_mode",
+    "executable", "prompt", "model", "sandbox_mode", "output_dir",
     "max_budget_usd", "max_turns", "fixture_patch", "fixture_sleep",
 )
 _PLACEHOLDER = re.compile(r"\{(" + "|".join(PLACEHOLDERS) + r")\}")
@@ -80,6 +84,35 @@ class AdapterSpec:
     resolve: str = "path"
     windows_fallback_glob: str | None = None
     trace_format: str = ""
+    env_set: tuple[tuple[str, str], ...] = ()
+    container_executable: str | None = None
+    container_env_pass: tuple[str, ...] = ()
+    container_sandbox_mode: str | None = None
+
+
+@dataclass(frozen=True)
+class ContainerConfig:
+    """How to confine the agent in a Linux container instead of trusting its own sandbox.
+
+    The candidate checkout is bind-mounted read-write at /workspace and the attempt's
+    agent-output directory at /output; nothing else of the host is visible. Only the
+    environment variables the adapter spec lists in ``container_env_pass`` (plus any in
+    ``extra_env``) are forwarded, by name, so credentials never appear on a command line.
+    """
+    image: str
+    network: str = "bridge"
+    extra_env: tuple[str, ...] = ()
+    mounts: tuple[tuple[str, str], ...] = ()
+    memory: str | None = None
+    cpus: str | None = None
+    pids_limit: int = 512
+
+
+CONTAINER_WORKSPACE = "/workspace"
+CONTAINER_OUTPUT = "/output"
+# Exit statuses the docker client reserves for its own failures and for a command that
+# could not be started inside the container; these are never the agent's verdict.
+DOCKER_CLIENT_EXIT_CODES = {125, 126, 127}
 
 
 def load_adapter_specs(directory: Path = SPEC_DIR) -> dict[str, AdapterSpec]:
@@ -106,6 +139,10 @@ def load_adapter_specs(directory: Path = SPEC_DIR) -> dict[str, AdapterSpec]:
             resolve=raw.get("resolve", "path"),
             windows_fallback_glob=raw.get("windows_fallback_glob"),
             trace_format=raw.get("trace_format", ""),
+            env_set=tuple(sorted(raw.get("env_set", {}).items())),
+            container_executable=raw.get("container_executable"),
+            container_env_pass=tuple(raw.get("container_env_pass", ())),
+            container_sandbox_mode=raw.get("container_sandbox_mode"),
         )
     if not specs:
         raise FileNotFoundError(f"No adapter specs found in {directory}")
@@ -144,12 +181,101 @@ def resolve_executable(adapter: str, override: str | None = None) -> str | None:
     return None
 
 
-def effective_sandbox_mode(adapter: str) -> str:
+def effective_sandbox_mode(adapter: str, container: ContainerConfig | None = None) -> str:
     """The confinement the agent process actually runs under on this host."""
     spec = spec_for(adapter)
+    if container is not None:
+        return spec.container_sandbox_mode or spec.sandbox_mode
     if spec.sandbox_mode_by_os:
         return spec.sandbox_mode_by_os["nt" if os.name == "nt" else "posix"]
     return spec.sandbox_mode
+
+
+def container_executable(adapter: str, override: str | None = None) -> str | None:
+    """Program name resolved by PATH inside the image, or an explicit path in the image."""
+    if override:
+        return override
+    spec = spec_for(adapter)
+    if spec.container_executable:
+        return spec.container_executable
+    if spec.resolve == "interpreter":
+        return "python3"
+    return spec.cli
+
+
+def container_image_id(image: str) -> str:
+    """Content identifier of a local image; raises if it is absent so the attempt is an infrastructure error."""
+    proc = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", image],
+                          capture_output=True, text=True, timeout=60)
+    if proc.returncode != 0:
+        raise FileNotFoundError(
+            f"container image {image!r} is not available locally; build it with "
+            f"'docker build -f runner/container/Dockerfile -t {image} .' or pull it"
+        )
+    return proc.stdout.strip()
+
+
+def container_launch(
+    container: ContainerConfig,
+    adapter: str,
+    name: str,
+    checkout: Path,
+    agent_output: Path,
+    cmd: list[str],
+    env: dict[str, str],
+) -> tuple[list[str], dict[str, object]]:
+    """The docker argv that runs ``cmd`` in the container, and what the manifest records about it."""
+    spec = spec_for(adapter)
+    forwarded = sorted(k for k in {*spec.container_env_pass, *container.extra_env} if k in env)
+    launch = [
+        "docker", "run", "--rm", "--init", "--name", name,
+        "--network", container.network,
+        "--mount", f"type=bind,source={checkout},target={CONTAINER_WORKSPACE}",
+        "--mount", f"type=bind,source={agent_output},target={CONTAINER_OUTPUT}",
+        "--workdir", CONTAINER_WORKSPACE,
+        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--pids-limit", str(container.pids_limit),
+    ]
+    user = None
+    if os.name != "nt":
+        # Files the agent writes must belong to the host user so the patch can be
+        # extracted and the checkout removed; the mapped user may have no $HOME.
+        user = f"{os.getuid()}:{os.getgid()}"
+        launch += ["--user", user, "-e", "HOME=/tmp/agent-home"]
+    if container.memory:
+        launch += ["--memory", container.memory]
+    if container.cpus:
+        launch += ["--cpus", container.cpus]
+    for host_path, target in container.mounts:
+        launch += ["--mount", f"type=bind,source={Path(host_path).resolve()},target={target},readonly"]
+    launch += ["-e", "PYTHONDONTWRITEBYTECODE=1"]
+    for key, value in spec.env_set:
+        launch += ["-e", f"{key}={value}"]
+    for key in forwarded:
+        launch += ["-e", key]          # by name: the value comes from the client environment
+    launch += [container.image, *cmd]
+    record = {
+        "image": container.image,
+        "image_id": container_image_id(container.image),
+        "network": container.network,
+        "user": user or "image default",
+        "forwarded_env": forwarded,
+        "extra_mounts": [target for _, target in container.mounts],
+        "pids_limit": container.pids_limit,
+        "memory": container.memory,
+        "cpus": container.cpus,
+        "docker_version": _docker_version(),
+    }
+    return launch, record
+
+
+def _docker_version() -> str | None:
+    try:
+        proc = subprocess.run(["docker", "version", "--format", "{{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}"],
+                              capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout.strip() or None
 
 
 def _render(template: str, values: dict[str, str | None]) -> str:
@@ -165,13 +291,16 @@ def build_command(
     max_turns: int | None = None,
     fixture_patch: Path | None = None,
     fixture_sleep: float = 0.0,
+    output_dir: str = ".",
+    container: ContainerConfig | None = None,
 ) -> list[str]:
     spec = spec_for(adapter)
     values: dict[str, str | None] = {
         "executable": executable,
         "prompt": prompt,
         "model": model,
-        "sandbox_mode": effective_sandbox_mode(adapter),
+        "sandbox_mode": effective_sandbox_mode(adapter, container),
+        "output_dir": output_dir,
         "max_budget_usd": None if max_budget_usd is None else f"{max_budget_usd:.2f}",
         "max_turns": None if max_turns is None else str(max_turns),
         "fixture_patch": None if fixture_patch is None else str(fixture_patch.resolve()),
@@ -186,13 +315,21 @@ def build_command(
     return cmd
 
 
-def cli_version(adapter: str, executable: str) -> str | None:
-    """First line of the spec's version probe, or the interpreter version."""
+def cli_version(adapter: str, executable: str, container: ContainerConfig | None = None) -> str | None:
+    """First line of the spec's version probe, or the interpreter version; probed inside the image in container mode."""
     spec = spec_for(adapter)
-    if spec.version_probe == "interpreter":
+    if container is not None:
+        probe = ["--version"] if spec.version_probe == "interpreter" else list(spec.version_probe)
+        argv = ["docker", "run", "--rm", "--network", "none"]
+        for host_path, target in container.mounts:   # a program supplied through a mount must be visible
+            argv += ["--mount", f"type=bind,source={Path(host_path).resolve()},target={target},readonly"]
+        argv += [container.image, executable, *probe]
+    elif spec.version_probe == "interpreter":
         return f"Python {platform.python_version()}"
+    else:
+        argv = [executable, *spec.version_probe]
     try:
-        proc = subprocess.run([executable, *spec.version_probe], capture_output=True, text=True, timeout=30)
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.SubprocessError):
         return None
     for line in (proc.stdout + "\n" + proc.stderr).splitlines():
@@ -214,8 +351,11 @@ def runner_revision() -> dict[str, object]:
 def sanitize_env(adapter: str, base_env: dict[str, str] | None = None) -> dict[str, str]:
     env = dict(os.environ if base_env is None else base_env)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    for key in spec_for(adapter).env_remove:
+    spec = spec_for(adapter)
+    for key in spec.env_remove:
         env.pop(key, None)
+    for key, value in spec.env_set:
+        env[key] = value
     return env
 
 
@@ -277,13 +417,24 @@ def execute_attempt(
     fixture_sleep: float = 0.0,
     mode: str = "smoke",
     prompt: str = DEFAULT_PROMPT,
+    container: ContainerConfig | None = None,
 ) -> dict:
-    executable = resolve_executable(adapter, executable_override)
+    if container is not None:
+        executable = container_executable(adapter, executable_override)
+    else:
+        executable = resolve_executable(adapter, executable_override)
     if not executable:
         raise FileNotFoundError(
             f"CLI executable for adapter '{adapter}' was not found on PATH"
             + ("; pass --executable" if spec_for(adapter).cli is None else "")
         )
+
+    output = output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    # Files the agent is told to write for the harness (trajectories, logs) go here, apart
+    # from the checkout so they never enter the patch, and apart from manifest.json.
+    agent_output = output / "agent-output"
+    agent_output.mkdir()
 
     checkout, revision = prepare_checkout(task)
     spec = TASK_SPECS[task]
@@ -297,10 +448,13 @@ def execute_attempt(
         max_turns=max_turns,
         fixture_patch=fixture_patch,
         fixture_sleep=fixture_sleep,
+        output_dir=CONTAINER_OUTPUT if container is not None else str(agent_output),
+        container=container,
     )
+    launch, container_name = cmd, None
+    if container is not None:
+        container_name = re.sub(r"[^a-z0-9_.-]", "-", f"swe-eval-{output.name}-{os.getpid()}".lower())[:63]
 
-    output = output.resolve()
-    output.mkdir(parents=True, exist_ok=False)
     manifest: dict = {
         "schema_version": 3,
         "mode": mode,
@@ -320,9 +474,14 @@ def execute_attempt(
         # which tool, version, confinement and host produced this attempt.
         # Names only, never host paths: committed manifests must not reveal user directories.
         "executable": Path(executable).name,
-        "cli_version": cli_version(adapter, executable),
-        "command": [Path(cmd[0]).name, *cmd[1:]],
-        "sandbox_mode": effective_sandbox_mode(adapter),
+        "cli_version": None if container is not None else cli_version(adapter, executable),
+        # The agent command as rendered; the attempt's own output directory is shown relative.
+        "command": [Path(cmd[0]).name, *(part.replace(str(agent_output), "agent-output") for part in cmd[1:])],
+        "sandbox_mode": (
+            f"container:{container.image} network={container.network}; agent flag: {effective_sandbox_mode(adapter, container)}"
+            if container is not None else effective_sandbox_mode(adapter)
+        ),
+        "container": None,
         "host": {
             "os": platform.system(),
             "os_release": platform.release(),
@@ -340,8 +499,20 @@ def execute_attempt(
 
     save()
     try:
+        if container is not None:
+            # A missing image or daemon is an infrastructure error, never an agent verdict.
+            launch, manifest["container"] = container_launch(container, adapter, container_name, checkout, agent_output, cmd, env)
+            manifest["cli_version"] = cli_version(adapter, executable, container)
+            save()
         with (output / "trace.jsonl").open("wb") as trace, (output / "stderr.log").open("wb") as errors:
-            run_result = run_agent(cmd, checkout, env, timeout_seconds, trace, errors)
+            run_result = run_agent(launch, checkout, env, timeout_seconds, trace, errors)
+        if container_name is not None:
+            # The wall-clock kill stops the docker client; the container itself is stopped
+            # here. After a normal exit --rm has already removed it and this is a no-op.
+            subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, timeout=60)
+            if run_result["status"] == "agent_error" and run_result["exit_code"] in DOCKER_CLIENT_EXIT_CODES:
+                run_result["status"] = "infrastructure_error"
+                run_result["infrastructure_reason"] = "runner_container_or_clone_failure"
         manifest.update(run_result)
         trace_text = (output / "trace.jsonl").read_text(encoding="utf-8", errors="replace").lower()
         stderr_text = (output / "stderr.log").read_text(encoding="utf-8", errors="replace").lower()
