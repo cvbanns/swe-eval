@@ -223,7 +223,10 @@ def prepare_checkout(task: str, bundle_override: Path | None = None) -> tuple[Pa
     spec = TASK_SPECS[task]
     bundle = (bundle_override or (ROOT / spec["bundle"])).resolve(strict=True)
     checkout = Path(tempfile.mkdtemp(prefix=f"task-{task}-candidate-"))
-    subprocess.run(["git", "clone", "-q", "-b", "main", str(bundle), str(checkout)], check=True)
+    # The working tree keeps the bundle's own line endings on every host (a Windows
+    # host would otherwise hand a Linux container CRLF files that its patches cannot
+    # touch), and the setting is stored in the checkout so patch capture agrees with it.
+    subprocess.run(["git", "clone", "-q", "-c", "core.autocrlf=false", "-b", "main", str(bundle), str(checkout)], check=True)
     subprocess.run(["git", "remote", "remove", "origin"], cwd=checkout, check=True)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
     if revision != spec["starting_revision"]:
