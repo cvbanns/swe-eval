@@ -48,6 +48,7 @@ python3 runner/reconcile.py --verify-offline
 - **Evaluate any agent (submission protocol):** [docs/submission-protocol.md](docs/submission-protocol.md) · [runner/capture_patch.py](runner/capture_patch.py)
 - **Adapters & run matrix:** [docs/adapters.md](docs/adapters.md) · [eval/run_matrix.json](eval/run_matrix.json) · [eval/ledger.jsonl](eval/ledger.jsonl)
 - **Same confinement on every host, any model:** [runner/container/Dockerfile](runner/container/Dockerfile) (agent container) · [runner/adapter-specs/mini-swe-agent.json](runner/adapter-specs/mini-swe-agent.json) (open-source, model-agnostic agent)
+- **Run SWE-agent, OpenHands or any SWE-bench harness on the tasks:** [docs/swebench-export.md](docs/swebench-export.md) · [runner/export_swebench.py](runner/export_swebench.py)
 - **Progress & decisions:** [CHECKLIST.md](CHECKLIST.md)
 - **Budget, environment & versioning policy:** [docs/policy.md](docs/policy.md)
 - **Pre-publication audit:** [runner/audit_repo.py](runner/audit_repo.py)
