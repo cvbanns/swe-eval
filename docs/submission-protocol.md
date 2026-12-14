@@ -26,7 +26,7 @@ The prompt the reported runs used was:
 
 > Read TASK.md, implement the requested changes, and run the visible tests.
 
-Record what you can about the harness: tool name and version, model identifier, sandbox or permission mode, wall-clock limit (reported runs used 900 s), and any spend or turn caps. The adapter runner records these in `manifest.json` (schema 3); for other agents write them down yourself, because results are only comparable when the harness is disclosed next to the model.
+Any of the built-in adapters, including the open-source model-agnostic `mini-swe-agent`, can run on the host or inside the repository's Linux container (`runner/run_matrix.py --container-image ...`, see [adapters.md](adapters.md#container-mode-runnercontainerdockerfile)), which gives every agent the same confinement on every host. Record what you can about the harness: tool name and version, model identifier, sandbox or permission mode, wall-clock limit (reported runs used 900 s), and any spend or turn caps. The adapter runner records these in `manifest.json` (schema 3); for other agents write them down yourself, because results are only comparable when the harness is disclosed next to the model.
 
 ## 3. Capture the submission
 

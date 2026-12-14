@@ -47,6 +47,7 @@ python3 runner/reconcile.py --verify-offline
 - **Failure analysis (`R05`):** [eval/failure_analysis.md](eval/failure_analysis.md)
 - **Evaluate any agent (submission protocol):** [docs/submission-protocol.md](docs/submission-protocol.md) · [runner/capture_patch.py](runner/capture_patch.py)
 - **Adapters & run matrix:** [docs/adapters.md](docs/adapters.md) · [eval/run_matrix.json](eval/run_matrix.json) · [eval/ledger.jsonl](eval/ledger.jsonl)
+- **Same confinement on every host, any model:** [runner/container/Dockerfile](runner/container/Dockerfile) (agent container) · [runner/adapter-specs/mini-swe-agent.json](runner/adapter-specs/mini-swe-agent.json) (open-source, model-agnostic agent)
 - **Progress & decisions:** [CHECKLIST.md](CHECKLIST.md)
 - **Budget, environment & versioning policy:** [docs/policy.md](docs/policy.md)
 - **Pre-publication audit:** [runner/audit_repo.py](runner/audit_repo.py)
