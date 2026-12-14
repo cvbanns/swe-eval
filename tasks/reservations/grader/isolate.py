@@ -19,7 +19,7 @@ def isolated_worker(candidate, image):
         subprocess.run(args, check=True, stdout=subprocess.DEVNULL, timeout=90)
         boundary = ("import os; from pathlib import Path; "
                     "assert os.getuid()==65534; "
-                    "assert os.listdir('/sys/class/net')==['lo']; "
+                    "assert [n for n in os.listdir('/sys/class/net') if Path('/sys/class/net', n).is_dir()]==['lo']; "
                     "assert not any(k in os.environ for k in ('OPENAI_API_KEY','CODEX_API_KEY','GH_TOKEN','GITHUB_TOKEN')); "
                     "assert not Path('/candidate/.git').exists(); "
                     "assert not os.access('/candidate',os.W_OK); "
