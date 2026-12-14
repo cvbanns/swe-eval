@@ -8,7 +8,7 @@ impersonate any adapter's CLI:
   FAKE_CLI_STDERR  text to print to stderr
   FAKE_CLI_EXIT    exit status (default 0)
 It prints one JSON line per event to stdout, like a real agent trace, and answers
---version like a real CLI.
+--version or --help with a version line like a real CLI.
 """
 import json
 import os
@@ -17,11 +17,13 @@ import subprocess
 import sys
 import time
 
-if sys.argv[1:] == ["--version"]:
+if sys.argv[1:] in (["--version"], ["--help"], ["-h"]):
     print("fake-cli 0.0.1")
     sys.exit(0)
 
-print(json.dumps({"event": "fake_cli.start", "pid": os.getpid(), "argv": sys.argv[1:], "cwd": os.getcwd()}), flush=True)
+# Environment variable names only (never values), so a trace can prove what was forwarded.
+print(json.dumps({"event": "fake_cli.start", "pid": os.getpid(), "argv": sys.argv[1:], "cwd": os.getcwd(),
+                  "env_keys": sorted(os.environ)}), flush=True)
 time.sleep(float(os.environ.get("FAKE_CLI_SLEEP") or 0))
 if os.environ.get("FAKE_CLI_PATCH"):
     subprocess.run(["git", "apply", os.environ["FAKE_CLI_PATCH"]], check=True)

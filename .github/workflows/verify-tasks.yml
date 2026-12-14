@@ -95,3 +95,15 @@ jobs:
         run: python3 -B runner/reconcile.py --verify-offline
       - name: Run pre-publication privacy, bundle and attribution audit
         run: python3 -B runner/audit_repo.py
+
+  container-runner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build the agent container image
+        run: docker build -f runner/container/Dockerfile -t swe-eval-agent:ci .
+      - name: Run the container-mode conformance suite, including mini-swe-agent end to end
+        run: SWE_EVAL_CONTAINER_IMAGE=swe-eval-agent:ci python3 -B -m unittest discover -s runner/tests -p 'test_container_runner.py' -v
