@@ -1,0 +1,13 @@
+{
+  "name": "command",
+  "cli": null,
+  "tool_access": "whatever the supplied program does in the checkout",
+  "sandbox_mode": "isolated temp checkout only (program-defined)",
+  "supports_budget_flag": false,
+  "supports_json_trace": false,
+  "trace_format": "program stdout captured verbatim",
+  "notes": "Generic adapter for any agent not listed here. Pass the program with --executable; it is started in the candidate checkout with the prompt as its single argument and must edit files in place. Everything it prints becomes trace.jsonl. Use this for IDE agents' CLIs, custom API loops, or wrapper scripts.",
+  "argv": ["{executable}", "{prompt}"],
+  "env_remove": [],
+  "version_probe": ["--version"]
+}

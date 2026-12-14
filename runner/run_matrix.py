@@ -82,6 +82,7 @@ def main() -> int:
     parser.add_argument("--artifacts-root", type=Path, default=ROOT / "eval/runs")
     parser.add_argument("--private-traces-root", type=Path, help="optional directory outside repo for trace.jsonl and stderr.log")
     parser.add_argument("--task", choices=("a", "b", "c"), help="run only pending attempts for one task")
+    parser.add_argument("--executable", help="program to run for configurations whose adapter has no CLI on PATH (e.g. the generic 'command' adapter)")
     parser.add_argument("--max-runs", type=int, default=30)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -128,6 +129,7 @@ def main() -> int:
             output=out_dir,
             model=cfg["model"],
             timeout_seconds=timeout,
+            executable_override=cfg.get("executable") or args.executable,
             mode="reported",
         )
         executed += 1
