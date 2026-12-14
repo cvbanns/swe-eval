@@ -1,4 +1,11 @@
-"""Automated pre-publication audit for history, tags, bundles, secrets, and local paths (R08)."""
+"""Automated pre-publication audit for history, tags, bundles, secrets, and local paths (R08).
+
+Attribution is checked by form, not by vendor name: every commit and annotated tag must
+be authored and committed by the one expected identity, and no commit, tag or bundle
+message may carry a co-author, generated-by or similar tool-attribution trailer or
+phrase. Tool and agent names may appear freely in messages and files, since the
+repository evaluates such tools.
+"""
 from __future__ import annotations
 
 import json
@@ -28,6 +35,23 @@ LOCAL_PATH_PATTERNS = [
 
 FORBIDDEN_BUNDLE_SEGMENTS = {"grader", "decoys", "reference", "evidence", "alternate"}
 
+# Any trailer that names a second author or a generating tool, in any casing, and the
+# free-text forms assistants append to commits they write.
+ATTRIBUTION_TRAILER = re.compile(
+    r"^\s*(co-authored-by|generated-by|assisted-by|ai-generated|generated-with|commit-generated-by)\s*:", re.I | re.M
+)
+ATTRIBUTION_PHRASE = re.compile(r"\bgenerated (with|by|using) \[?[A-Za-z]", re.I)
+
+
+def attribution_findings(message: str) -> list[str]:
+    """Why a commit, tag or bundle message fails the attribution rule; empty if it passes."""
+    reasons = []
+    if ATTRIBUTION_TRAILER.search(message):
+        reasons.append("co-author or tool-attribution trailer")
+    if ATTRIBUTION_PHRASE.search(message):
+        reasons.append("'generated with/by' attribution phrase")
+    return reasons
+
 
 def git(*args: str, cwd: Path = ROOT, binary: bool = False):
     out = subprocess.check_output(["git", "-C", str(cwd), *args])
@@ -51,8 +75,8 @@ def run_audit() -> dict:
             findings.append(f"Commit {sha[:10]} author does not match {EXPECTED_IDENTITY}")
         if f"committer {EXPECTED_IDENTITY}" not in headers:
             findings.append(f"Commit {sha[:10]} committer does not match {EXPECTED_IDENTITY}")
-        if "codex" in raw.lower() or "co-authored-by" in msg.lower():
-            findings.append(f"Commit {sha[:10]} contains forbidden attribution or co-author trailer")
+        for reason in attribution_findings(msg):
+            findings.append(f"Commit {sha[:10]} message contains a {reason}")
 
     # 3. Annotated tags check
     tag_lines = git("for-each-ref", "--format=%(refname) %(objecttype) %(objectname)", "refs/tags").strip().splitlines()
@@ -62,8 +86,10 @@ def run_audit() -> dict:
         ref, otype, oid = line.split()
         if otype == "tag":
             raw = git("cat-file", "-p", oid)
-            if "codex" in raw.lower() or f"tagger {EXPECTED_IDENTITY}" not in raw:
+            if f"tagger {EXPECTED_IDENTITY}" not in raw:
                 findings.append(f"Annotated tag {ref} has unexpected tagger")
+            for reason in attribution_findings(raw.split("\n\n", 1)[-1]):
+                findings.append(f"Annotated tag {ref} message contains a {reason}")
 
     # 4. Standalone candidate bundles hygiene
     tracked_files = git("ls-files").strip().splitlines()
@@ -75,8 +101,10 @@ def run_audit() -> dict:
             b_commits = git("rev-list", "--all", cwd=cd).strip().splitlines()
             for bc in b_commits:
                 raw = git("cat-file", "-p", bc, cwd=cd)
-                if "codex" in raw.lower() or f"author {EXPECTED_BUNDLE_AUTHOR}" not in raw:
+                if f"author {EXPECTED_BUNDLE_AUTHOR}" not in raw:
                     findings.append(f"Bundle {b} commit {bc[:10]} has unexpected author")
+                for reason in attribution_findings(raw.split("\n\n", 1)[-1]):
+                    findings.append(f"Bundle {b} commit {bc[:10]} message contains a {reason}")
             b_files = git("ls-files", cwd=cd).strip().splitlines()
             for bf in b_files:
                 parts = set(Path(bf).parts)
