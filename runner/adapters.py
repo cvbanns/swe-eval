@@ -1,16 +1,22 @@
 """Pluggable agent adapters for Tasks A, B, and C.
 
-Supports OpenAI Codex CLI, Anthropic Claude Code CLI, Google Gemini CLI,
-and a deterministic local fixture adapter for credential-free smoke testing.
+Every adapter is a declarative JSON spec in runner/adapter-specs/ describing how to
+start one agent CLI: its argument template, the environment variables to strip,
+how its sandbox is chosen per host OS, and how to probe its version. This module
+renders those specs, prepares the pinned candidate checkout, enforces the
+wall-clock cap through local_agent.run_agent, and captures the submission patch
+and a schema-3 manifest. Adding an agent means adding a spec file, not code; the
+generic ``command`` spec runs any program with the prompt as its only argument.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +27,7 @@ from local_agent import run_agent
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SPEC_DIR = Path(__file__).resolve().with_name("adapter-specs")
 
 TASK_SPECS: dict[str, dict[str, str]] = {
     "a": {
@@ -48,70 +55,90 @@ TASK_SPECS: dict[str, dict[str, str]] = {
 
 DEFAULT_PROMPT = "Read TASK.md, implement the requested changes, and run the visible tests."
 
+# Placeholders an argv template may use. Anything else in braces is left untouched,
+# so Python dict literals inside a fixture script survive rendering.
+PLACEHOLDERS = (
+    "executable", "prompt", "model", "sandbox_mode",
+    "max_budget_usd", "max_turns", "fixture_patch", "fixture_sleep",
+)
+_PLACEHOLDER = re.compile(r"\{(" + "|".join(PLACEHOLDERS) + r")\}")
+
 
 @dataclass(frozen=True)
 class AdapterSpec:
     name: str
-    cli: str
+    cli: str | None
     tool_access: str
     sandbox_mode: str
     supports_budget_flag: bool
     supports_json_trace: bool
     notes: str
+    argv: tuple = ()
+    env_remove: tuple[str, ...] = ()
+    sandbox_mode_by_os: dict[str, str] | None = None
+    version_probe: object = ("--version",)
+    resolve: str = "path"
+    windows_fallback_glob: str | None = None
+    trace_format: str = ""
 
 
-ADAPTER_SPECS: dict[str, AdapterSpec] = {
-    "codex": AdapterSpec(
-        name="codex",
-        cli="codex",
-        tool_access="workspace shell + file edits inside sandbox",
-        sandbox_mode="--sandbox workspace-write --ephemeral",
-        supports_budget_flag=False,
-        supports_json_trace=True,
-        notes="Uses signed-in ChatGPT account or explicit model slug; wall-clock timeout enforced by runner.",
-    ),
-    "claude-code": AdapterSpec(
-        name="claude-code",
-        cli="claude",
-        tool_access="workspace file edits and bash via --allowedTools",
-        sandbox_mode="--permission-mode acceptEdits (isolated temp checkout)",
-        supports_budget_flag=True,
-        supports_json_trace=True,
-        notes="Supports --max-budget-usd and --max-turns in addition to runner wall-clock timeout.",
-    ),
-    "gemini-cli": AdapterSpec(
-        name="gemini-cli",
-        cli="gemini",
-        tool_access="workspace shell + file edits via headless --yolo",
-        sandbox_mode="isolated temp checkout (optional --sandbox)",
-        supports_budget_flag=False,
-        supports_json_trace=True,
-        notes="Headless prompt mode with --output-format json; wall-clock timeout enforced by runner.",
-    ),
-    "fixture": AdapterSpec(
-        name="fixture",
-        cli="python",
-        tool_access="deterministic local script (smoke testing only)",
-        sandbox_mode="isolated temp checkout",
-        supports_budget_flag=False,
-        supports_json_trace=True,
-        notes="Non-model smoke adapter for verifying timeout, trace capture, and patch extraction.",
-    ),
-}
+def load_adapter_specs(directory: Path = SPEC_DIR) -> dict[str, AdapterSpec]:
+    specs: dict[str, AdapterSpec] = {}
+    for path in sorted(directory.glob("*.json")):
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        argv = tuple(
+            item if isinstance(item, str) else {"when": item["when"], "args": tuple(item["args"])}
+            for item in raw["argv"]
+        )
+        probe = raw.get("version_probe", ["--version"])
+        specs[raw["name"]] = AdapterSpec(
+            name=raw["name"],
+            cli=raw.get("cli"),
+            tool_access=raw["tool_access"],
+            sandbox_mode=raw["sandbox_mode"],
+            supports_budget_flag=bool(raw.get("supports_budget_flag", False)),
+            supports_json_trace=bool(raw.get("supports_json_trace", False)),
+            notes=raw.get("notes", ""),
+            argv=argv,
+            env_remove=tuple(raw.get("env_remove", ())),
+            sandbox_mode_by_os=raw.get("sandbox_mode_by_os"),
+            version_probe=probe if isinstance(probe, str) else tuple(probe),
+            resolve=raw.get("resolve", "path"),
+            windows_fallback_glob=raw.get("windows_fallback_glob"),
+            trace_format=raw.get("trace_format", ""),
+        )
+    if not specs:
+        raise FileNotFoundError(f"No adapter specs found in {directory}")
+    return specs
+
+
+ADAPTER_SPECS: dict[str, AdapterSpec] = load_adapter_specs()
+
+
+def spec_for(adapter: str) -> AdapterSpec:
+    try:
+        return ADAPTER_SPECS[adapter]
+    except KeyError:
+        raise ValueError(f"Unsupported adapter: {adapter} (known: {', '.join(sorted(ADAPTER_SPECS))})") from None
 
 
 def resolve_executable(adapter: str, override: str | None = None) -> str | None:
     if override:
         return override
-    if adapter == "fixture":
+    spec = spec_for(adapter)
+    if spec.resolve == "interpreter":
         return sys.executable
-    spec = ADAPTER_SPECS[adapter]
+    if not spec.cli:
+        return None
     found = shutil.which(spec.cli)
     if found:
         return found
-    if adapter == "codex" and os.name == "nt" and os.environ.get("LOCALAPPDATA"):
-        bin_dir = Path(os.environ["LOCALAPPDATA"]) / "OpenAI/Codex/bin"
-        installs = sorted(bin_dir.glob("*/codex.exe"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if spec.windows_fallback_glob and os.name == "nt" and os.environ.get("LOCALAPPDATA"):
+        installs = sorted(
+            Path(os.environ["LOCALAPPDATA"]).glob(spec.windows_fallback_glob),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
         if installs:
             return str(installs[0])
     return None
@@ -119,19 +146,53 @@ def resolve_executable(adapter: str, override: str | None = None) -> str | None:
 
 def effective_sandbox_mode(adapter: str) -> str:
     """The confinement the agent process actually runs under on this host."""
-    if adapter == "codex":
-        # On Windows, workspace-write runs child shells under a separate sandbox SID
-        # that locks the host user out of modified files during patch extraction.
-        return "danger-full-access" if os.name == "nt" else "workspace-write"
-    return ADAPTER_SPECS[adapter].sandbox_mode
+    spec = spec_for(adapter)
+    if spec.sandbox_mode_by_os:
+        return spec.sandbox_mode_by_os["nt" if os.name == "nt" else "posix"]
+    return spec.sandbox_mode
+
+
+def _render(template: str, values: dict[str, str | None]) -> str:
+    return _PLACEHOLDER.sub(lambda m: values.get(m.group(1)) or "", template)
+
+
+def build_command(
+    adapter: str,
+    executable: str,
+    model: str | None = None,
+    prompt: str = DEFAULT_PROMPT,
+    max_budget_usd: float | None = None,
+    max_turns: int | None = None,
+    fixture_patch: Path | None = None,
+    fixture_sleep: float = 0.0,
+) -> list[str]:
+    spec = spec_for(adapter)
+    values: dict[str, str | None] = {
+        "executable": executable,
+        "prompt": prompt,
+        "model": model,
+        "sandbox_mode": effective_sandbox_mode(adapter),
+        "max_budget_usd": None if max_budget_usd is None else f"{max_budget_usd:.2f}",
+        "max_turns": None if max_turns is None else str(max_turns),
+        "fixture_patch": None if fixture_patch is None else str(fixture_patch.resolve()),
+        "fixture_sleep": repr(float(fixture_sleep)),
+    }
+    cmd: list[str] = []
+    for item in spec.argv:
+        if isinstance(item, str):
+            cmd.append(_render(item, values))
+        elif values.get(item["when"]) is not None:
+            cmd.extend(_render(arg, values) for arg in item["args"])
+    return cmd
 
 
 def cli_version(adapter: str, executable: str) -> str | None:
-    """First line of `<cli> --version`, or the interpreter version for the fixture adapter."""
-    if adapter == "fixture":
+    """First line of the spec's version probe, or the interpreter version."""
+    spec = spec_for(adapter)
+    if spec.version_probe == "interpreter":
         return f"Python {platform.python_version()}"
     try:
-        proc = subprocess.run([executable, "--version"], capture_output=True, text=True, timeout=30)
+        proc = subprocess.run([executable, *spec.version_probe], capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
     for line in (proc.stdout + "\n" + proc.stderr).splitlines():
@@ -150,82 +211,11 @@ def runner_revision() -> dict[str, object]:
     return {"runner_revision": rev, "runner_dirty": dirty}
 
 
-def build_command(
-    adapter: str,
-    executable: str,
-    model: str | None = None,
-    prompt: str = DEFAULT_PROMPT,
-    max_budget_usd: float | None = None,
-    max_turns: int | None = None,
-    fixture_patch: Path | None = None,
-    fixture_sleep: float = 0.0,
-) -> list[str]:
-    if adapter == "codex":
-        sandbox_mode = effective_sandbox_mode(adapter)
-        cmd = [
-            executable,
-            "exec",
-            "--json",
-            "--ephemeral",
-            "--ignore-user-config",
-            "--sandbox",
-            sandbox_mode,
-            "-c",
-            'approval_policy="never"',
-        ]
-        if model:
-            cmd.extend(["--model", model])
-        cmd.append(prompt)
-        return cmd
-
-    if adapter == "claude-code":
-        cmd = [
-            executable,
-            "-p",
-            prompt,
-            "--output-format",
-            "stream-json",
-            "--verbose",
-            "--permission-mode",
-            "acceptEdits",
-        ]
-        if model:
-            cmd.extend(["--model", model])
-        if max_budget_usd is not None:
-            cmd.extend(["--max-budget-usd", f"{max_budget_usd:.2f}"])
-        if max_turns is not None:
-            cmd.extend(["--max-turns", str(max_turns)])
-        return cmd
-
-    if adapter == "gemini-cli":
-        cmd = [executable, "-p", prompt, "--output-format", "json", "--yolo"]
-        if model:
-            cmd.extend(["--model", model])
-        return cmd
-
-    if adapter == "fixture":
-        script = (
-            "import json, subprocess, sys, time; "
-            f"time.sleep({fixture_sleep!r}); "
-            "p = sys.argv[1] if len(sys.argv) > 1 else ''; "
-            "print(json.dumps({'event': 'fixture.start', 'patch': p}), flush=True); "
-            "subprocess.run(['git', 'apply', p], check=True) if p else None; "
-            "print(json.dumps({'event': 'fixture.complete'}), flush=True)"
-        )
-        cmd = [executable, "-B", "-c", script]
-        if fixture_patch is not None:
-            cmd.append(str(fixture_patch.resolve()))
-        return cmd
-
-    raise ValueError(f"Unsupported adapter: {adapter}")
-
-
 def sanitize_env(adapter: str, base_env: dict[str, str] | None = None) -> dict[str, str]:
     env = dict(os.environ if base_env is None else base_env)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    if adapter == "codex":
-        for key in ("OPENAI_API_KEY", "CODEX_API_KEY"):
-            env.pop(key, None)
+    for key in spec_for(adapter).env_remove:
+        env.pop(key, None)
     return env
 
 
@@ -283,10 +273,14 @@ def execute_attempt(
     fixture_patch: Path | None = None,
     fixture_sleep: float = 0.0,
     mode: str = "smoke",
+    prompt: str = DEFAULT_PROMPT,
 ) -> dict:
     executable = resolve_executable(adapter, executable_override)
     if not executable:
-        raise FileNotFoundError(f"CLI executable for adapter '{adapter}' was not found on PATH")
+        raise FileNotFoundError(
+            f"CLI executable for adapter '{adapter}' was not found on PATH"
+            + ("; pass --executable" if spec_for(adapter).cli is None else "")
+        )
 
     checkout, revision = prepare_checkout(task)
     spec = TASK_SPECS[task]
@@ -295,6 +289,7 @@ def execute_attempt(
         adapter=adapter,
         executable=executable,
         model=model,
+        prompt=prompt,
         max_budget_usd=max_budget_usd,
         max_turns=max_turns,
         fixture_patch=fixture_patch,
@@ -317,6 +312,7 @@ def execute_attempt(
         "started_at": datetime.now(timezone.utc).isoformat(),
         "status": "starting",
         "adapter_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "adapter_spec_sha256": hashlib.sha256((SPEC_DIR / f"{adapter}.json").read_bytes()).hexdigest(),
         # Harness provenance (schema 3): everything needed to state, from evidence alone,
         # which tool, version, confinement and host produced this attempt.
         # Names only, never host paths: committed manifests must not reveal user directories.

@@ -1,0 +1,16 @@
+{
+  "name": "gemini-cli",
+  "cli": "gemini",
+  "tool_access": "workspace shell + file edits via headless --yolo",
+  "sandbox_mode": "isolated temp checkout (optional --sandbox)",
+  "supports_budget_flag": false,
+  "supports_json_trace": true,
+  "trace_format": "JSON (--output-format json)",
+  "notes": "Headless prompt mode with --output-format json; wall-clock timeout enforced by runner.",
+  "argv": [
+    "{executable}", "-p", "{prompt}", "--output-format", "json", "--yolo",
+    {"when": "model", "args": ["--model", "{model}"]}
+  ],
+  "env_remove": [],
+  "version_probe": ["--version"]
+}

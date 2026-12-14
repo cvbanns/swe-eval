@@ -1,0 +1,20 @@
+{
+  "name": "codex",
+  "cli": "codex",
+  "tool_access": "workspace shell + file edits inside sandbox",
+  "sandbox_mode": "--sandbox workspace-write --ephemeral",
+  "sandbox_mode_by_os": {"nt": "danger-full-access", "posix": "workspace-write"},
+  "supports_budget_flag": false,
+  "supports_json_trace": true,
+  "trace_format": "JSONL (--json)",
+  "notes": "Uses signed-in ChatGPT account or explicit model slug; wall-clock timeout enforced by runner. On Windows, workspace-write runs child shells under a separate sandbox SID that locks the host user out of modified files during patch extraction, so danger-full-access is requested there and must be disclosed next to results.",
+  "argv": [
+    "{executable}", "exec", "--json", "--ephemeral", "--ignore-user-config",
+    "--sandbox", "{sandbox_mode}", "-c", "approval_policy=\"never\"",
+    {"when": "model", "args": ["--model", "{model}"]},
+    "{prompt}"
+  ],
+  "env_remove": ["OPENAI_API_KEY", "CODEX_API_KEY"],
+  "version_probe": ["--version"],
+  "windows_fallback_glob": "OpenAI/Codex/bin/*/codex.exe"
+}

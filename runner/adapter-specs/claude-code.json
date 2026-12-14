@@ -1,0 +1,19 @@
+{
+  "name": "claude-code",
+  "cli": "claude",
+  "tool_access": "workspace file edits and bash via --allowedTools",
+  "sandbox_mode": "--permission-mode acceptEdits (isolated temp checkout)",
+  "supports_budget_flag": true,
+  "supports_json_trace": true,
+  "trace_format": "Stream JSON (--output-format stream-json)",
+  "notes": "Supports --max-budget-usd and --max-turns in addition to runner wall-clock timeout.",
+  "argv": [
+    "{executable}", "-p", "{prompt}", "--output-format", "stream-json", "--verbose",
+    "--permission-mode", "acceptEdits",
+    {"when": "model", "args": ["--model", "{model}"]},
+    {"when": "max_budget_usd", "args": ["--max-budget-usd", "{max_budget_usd}"]},
+    {"when": "max_turns", "args": ["--max-turns", "{max_turns}"]}
+  ],
+  "env_remove": [],
+  "version_probe": ["--version"]
+}

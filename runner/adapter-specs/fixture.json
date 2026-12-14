@@ -1,0 +1,18 @@
+{
+  "name": "fixture",
+  "cli": null,
+  "resolve": "interpreter",
+  "tool_access": "deterministic local script (smoke testing only)",
+  "sandbox_mode": "isolated temp checkout",
+  "supports_budget_flag": false,
+  "supports_json_trace": true,
+  "trace_format": "JSONL",
+  "notes": "Non-model smoke adapter for verifying timeout, trace capture, and patch extraction.",
+  "argv": [
+    "{executable}", "-B", "-c",
+    "import json, subprocess, sys, time; time.sleep({fixture_sleep}); p = sys.argv[1] if len(sys.argv) > 1 else ''; print(json.dumps({'event': 'fixture.start', 'patch': p}), flush=True); subprocess.run(['git', 'apply', p], check=True) if p else None; print(json.dumps({'event': 'fixture.complete'}), flush=True)",
+    {"when": "fixture_patch", "args": ["{fixture_patch}"]}
+  ],
+  "env_remove": [],
+  "version_probe": "interpreter"
+}
